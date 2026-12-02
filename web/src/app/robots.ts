@@ -19,7 +19,8 @@ export default function robots(): MetadataRoute.Robots {
         // canonical 이 `/compare` 하나라 색인에 남는 것도 없다.
         // 첫 화면의 탭·정당·정렬 조합(`/?office=…&sort=…`)도 막는다. 한 번 그릴 때 CPU 113ms·HTML 2.2MB 로
         // 쪽 중 가장 무겁고(2026-11 로컬 실측), 조합마다 CDN 키가 따로라 수백 벌을 그렸다. canonical 은 `/` 하나다.
-        disallow: ["/?", "/m/*?*", "/compare?", "/*?*repPage=", "/*?*coPage=", "/*?*from="],
+        // `/m/*/f` 는 필터 주소가 rewrites 로 가는 속 경로다. 직접 열 일이 없다.
+        disallow: ["/?", "/m/*?*", "/m/*/f", "/compare?", "/*?*repPage=", "/*?*coPage=", "/*?*from="],
         // 한 달 402 뒤(2026-12-08 재개) 크롤러가 몰아서 다시 긁는다. Bing·Yandex 등은 이 값을 지킨다(구글은 무시).
         // 3초면 하루 2.8만 쪽 — 사이트맵 7천 쪽을 하루 안에 돈다.
         crawlDelay: 3,

@@ -26,6 +26,18 @@ const nextConfig: NextConfig = {
       permanent: true,
     }];
   },
+  // 의원 화면은 검색어 없는 주소만 ISR 로 두고(m/[code]/page.tsx), 목록 필터·쪽 검색어가 하나라도 붙으면
+  // 요청마다 그리는 m/[code]/f 로 보낸다. 라우팅 단계라 함수 CPU 를 쓰지 않고, 검색어도 그대로 넘어간다.
+  // 키를 늘리면 view.tsx 의 SP 와 같이 바꾼다 — 여기 빠진 키는 ISR 화면에서 조용히 무시된다.
+  async rewrites() {
+    return {
+      beforeFiles: ["rep", "co", "repPage", "coPage", "repYear", "coYear", "bidYear", "bidPage"].map((key) => ({
+        source: "/m/:code",
+        has: [{ type: "query" as const, key }],
+        destination: "/m/:code/f",
+      })),
+    };
+  },
   // 주소 검색어를 읽는 페이지는 Next 가 `private, no-store` 를 붙여 매 요청이 함수까지 갔다.
   // 크롤러가 사이트맵 2만 개를 돌 때마다 Vercel Fast Origin Transfer 무료 10GB 의 75% 를 썼다(2026-10).
   // 누구에게나 같은 화면이라(쿠키·로그인 없음) Vercel CDN 에만 하루 캐시를 건다.
