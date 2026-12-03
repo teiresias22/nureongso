@@ -6,7 +6,14 @@ import {
   type CardRecord, type CardStats, type Member, type OfficeTerm,
 } from "@/lib/db";
 
-type SP = { q?: string; party?: string; sort?: string; elect?: string; office?: string };
+type SP = { q?: string; party?: string; sort?: string; elect?: string; office?: string; page?: string };
+
+/** 한 쪽에 싣는 카드 수(두 줄 격자라 짝수). 현직 558명을 한 번에 그리면 HTML 2.2MB(그 61% 가 같은 카드를
+ *  한 번 더 싣는 RSC 데이터)·렌더 CPU 113ms 로 사이트에서 가장 무거운 쪽이었다(2026-12 로컬 실측).
+ *  크롤러·링크 미리보기(facebookexternalhit 가 하루 수백 번)·추적 검색어(?fbclid=)가 붙은 방문은
+ *  CDN 캐시를 비껴 매번 새로 그렸다. 크기와 CPU 가 카드 수에 비례해 쪽을 나눈다.
+ *  의원 쪽은 사이트맵이 모두 싣고, 크롤러는 robots 의 `/?` 차단으로 쪽 주소를 돌지 않는다. */
+const PER_PAGE = 60;
 
 /** 직위마다 잴 수 있는 것이 다르다. 발의·표결은 국회에만 있고, 단체장·교육감은
  *  공약·득표율·당선 횟수뿐이다. 한 메뉴에 다 넣으면 어느 쪽을 고르든 절반은
@@ -26,7 +33,7 @@ const sortsFor = (office: string) =>
   office ? SORTS[office] ?? SORTS.기본 : SORTS.전체;
 
 export default async function Home({ searchParams }: { searchParams: Promise<SP> }) {
-  const { q = "", party = "", elect = "", office = "", sort: asked } = await searchParams;
+  const { q = "", party = "", elect = "", office = "", sort: asked, page: askedPage } = await searchParams;
   const allowed = sortsFor(office);
   // 탭을 옮기면 이전 탭의 정렬이 따라온다. 교육감 화면의 '대표발의 순' 은 뜻이
   // 없으므로 그 탭에 없는 정렬은 기본값으로 되돌린다.
@@ -119,6 +126,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
     return (sb?.rep_count ?? 0) - (sa?.rep_count ?? 0);
   });
 
+  // 쪽은 정렬·필터를 다 건 뒤에 자른다. 범위를 벗어난 값은 가장 가까운 쪽으로 붙인다.
+  const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(askedPage)) || 1));
+  const shown = rows.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  // 쪽 링크는 지금 조건(탭·검색·정당·지역구·정렬)을 그대로 들고 간다. 기본값은 주소에서 뺀다 —
+  // 같은 화면이 주소 두 개로 갈리면 CDN 캐시도 두 벌이다.
+  const pageHref = (n: number) => ({
+    pathname: "/",
+    query: {
+      ...(office && { office }), ...(q && { q }), ...(party && { party }), ...(elect && { elect }),
+      ...(asked && sort !== allowed[0][0] && { sort }), ...(n > 1 && { page: String(n) }),
+    },
+  });
+
   return (
     <div className="space-y-5">
       {/* 화면에는 머리글의 로고·이름이 제목 노릇을 한다. 화면 낭독기와 검색엔진용 제목만 둔다. */}
@@ -207,6 +228,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
         <span>
           현직 <b className="text-foreground">{rows.length.toLocaleString("ko-KR")}</b>명
           {allowed.length > 1 && <> · {allowed.find(([k]) => k === sort)?.[1]}</>}
+          {pages > 1 && (
+            <> · {((page - 1) * PER_PAGE + 1).toLocaleString("ko-KR")}–{Math.min(page * PER_PAGE, rows.length).toLocaleString("ko-KR")}번째</>
+          )}
         </span>
         {/* 걸린 조건을 보이고 한 번에 지울 수 있게. 검색어가 남은 걸 모르고 '왜 몇 명뿐이지'
             에서 막힌다. */}
@@ -263,7 +287,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
       {/* grid-cols-1(minmax(0,1fr)) 이 없으면 모바일 한 줄 칸이 auto 라 가장 긴 truncate 줄
           (긴 지역구 이름)만큼 늘어나 화면 밖으로 밀렸다(375px 에서 472px). */}
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {rows.map((m) => {
+        {shown.map((m) => {
           const s = statById.get(m.code);
           const r = recById.get(m.code);
           const mp = (m.office ?? "국회의원") === "국회의원";
@@ -352,7 +376,40 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
           );
         })}
       </ul>
+      <Pager page={page} pages={pages} href={pageHref} />
     </div>
+  );
+}
+
+/** 쪽 넘김. 번호는 지금 쪽 앞뒤 둘과 처음·끝만 — 558명이면 10쪽이라 다 늘어놓아도 되지만
+ *  필터를 풀고 직위가 늘어나도 한 줄에 들어가게 한다. */
+function Pager({ page, pages, href }: {
+  page: number; pages: number;
+  href: (n: number) => { pathname: string; query: Record<string, string> };
+}) {
+  if (pages <= 1) return null;
+  const nums = [...new Set([1, page - 2, page - 1, page, page + 1, page + 2, pages])]
+    .filter((n) => n >= 1 && n <= pages)
+    .sort((a, b) => a - b);
+  return (
+    <nav aria-label="쪽" className="flex flex-wrap items-center justify-center gap-1 text-sm">
+      {page > 1 && (
+        <Link href={href(page - 1)} className="px-2 py-1 text-muted hover:text-foreground">← 이전</Link>
+      )}
+      {nums.map((n, i) => (
+        <span key={n} className="flex items-center gap-1">
+          {i > 0 && n - nums[i - 1] > 1 && <span className="text-muted">…</span>}
+          {n === page ? (
+            <span aria-current="page" className="rounded bg-foreground px-2.5 py-1 font-semibold text-background">{n}</span>
+          ) : (
+            <Link href={href(n)} className="rounded px-2.5 py-1 text-muted hover:bg-card hover:text-foreground">{n}</Link>
+          )}
+        </span>
+      ))}
+      {page < pages && (
+        <Link href={href(page + 1)} className="px-2 py-1 text-muted hover:text-foreground">다음 →</Link>
+      )}
+    </nav>
   );
 }
 
