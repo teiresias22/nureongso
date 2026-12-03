@@ -183,16 +183,17 @@ def run_link(conn) -> int:
     return len(rows)
 
 
-def months(since: str, until: str):
-    """한 달씩 끊는다. 한 달이 전국 8,800건이라 999행씩 9쪽이면 받아진다."""
-    cur = dt.date(int(since[:4]), int(since[4:6]), 1)
-    end = dt.date(int(until[:4]), int(until[4:6]), 1)
+def windows(since: str, until: str):
+    """7일씩 끊는다. 나라장터 API 가 2026-11 중순부터 조회 기간을 7일까지만 받는다 — 시작 00:00 부터
+    6일 뒤 23:59 까지는 되고 하루만 늘려도 resultCode 07 '입력범위값 초과 에러' 다(2026-12-03 실측,
+    행 수와 무관). 전에는 한 달(전국 8,800건, 999행씩 9쪽)씩 받았고, 11-15 부터 3주 동안 이 단계가
+    실패해 뒤의 대조·판정이 모두 건너뛰어졌다. 7일이면 3천여 건이라 999행씩 4쪽 안쪽이다."""
+    cur = dt.date(int(since[:4]), int(since[4:6]), int(since[6:8]))
+    end = dt.date(int(until[:4]), int(until[4:6]), int(until[6:8]))
     while cur <= end:
-        nxt = (cur.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
-        last = nxt - dt.timedelta(days=1)
-        yield (max(since, cur.strftime("%Y%m%d")) + "0000",
-               min(until, last.strftime("%Y%m%d")) + "2359")
-        cur = nxt
+        last = min(cur + dt.timedelta(days=6), end)
+        yield cur.strftime("%Y%m%d") + "0000", last.strftime("%Y%m%d") + "2359"
+        cur = last + dt.timedelta(days=1)
 
 
 def fetch_page(client: httpx.Client, bgn: str, end: str, page: int, url: str = URL):
@@ -218,8 +219,8 @@ def run_fetch(conn, since: str, until: str, floor: int) -> int:
     kept = scanned = 0
     with httpx.Client(timeout=90, headers={"User-Agent": "nureongso/0.1"}) as client, \
             conn.cursor() as cur:
-        for bgn, end in months(since, until):
-            # seen 은 그달 total 과 견준다. 달 밖에서 세면 둘째 달부터 첫 쪽만 받고 끊겼다
+        for bgn, end in windows(since, until):
+            # seen 은 그 구간 total 과 견준다. 구간 밖에서 세면 둘째 구간부터 첫 쪽만 받고 끊겼다
             # (2026-09-22 실행: 7월 전부 + 8월·9월 첫 쪽만. 08-05~12 783행이 45일 겹침 밖으로 빠졌다).
             page, seen = 1, 0
             while True:
@@ -277,7 +278,7 @@ def run_design(conn, since: str, until: str) -> int:
     kept = scanned = 0
     with httpx.Client(timeout=90, headers={"User-Agent": "nureongso/0.1"}) as client, \
             conn.cursor() as cur:
-        for bgn, end in months(since, until):
+        for bgn, end in windows(since, until):
             page, seen = 1, 0
             while True:
                 rows, total = fetch_page(client, bgn, end, page, URL_SERVICE)
