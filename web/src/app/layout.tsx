@@ -30,6 +30,7 @@ const FOOTER_COLS: { title: string; links: { href: string; label: string; ext?: 
       { href: "/stats", label: "정당·지역별 통계" },
       { href: "/compare", label: "의원 비교" },
       { href: "/network", label: "공동발의 관계도" },
+      { href: "/issue", label: "주간 이슈" },
     ],
   },
   {

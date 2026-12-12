@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // 주간 이슈(web/content/issues/*.md)는 요청 때 파일에서 읽는다(lib/issue.ts). 홈은 요청마다 그려지므로
+  // 그 함수에 파일이 같이 실려야 한다. 키는 경로 glob 이라 '[slug]' 대신 '/issue/**' 로 적는다.
+  outputFileTracingIncludes: {
+    "/": ["./content/issues/**"],
+    "/issue": ["./content/issues/**"],
+    "/issue/**": ["./content/issues/**"],
+  },
   images: {
     // 국회 사진 서버는 1MB PNG 원본을 준다. 그걸 40px 칸에 그리고 있었다.
     // 목록 한 장에 300MB 가 넘어가서 next/image 로 줄여 받는다.

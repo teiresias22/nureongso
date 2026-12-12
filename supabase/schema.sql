@@ -1061,6 +1061,66 @@ revoke execute on function subscription_request(text, text, text), subscription_
 grant execute on function subscription_request(text, text, text), subscription_confirm(uuid), subscription_stop(uuid)
   to service_role;
 
+-- ==== 주간 이슈 뉴스레터: 구독 ====
+-- 홈·/issue 의 신청 폼으로 받은 사람. 지역 메일(subscriber)과는 따로 둔다 — 받는 것도, 동의한 목적도 다르다.
+-- 메일 주소와 신청·동의·확인 시각만 둔다. 해지하면 행을 지우고, 확인하지 않은 신청은 7일 뒤 지운다
+-- (letter_request 가 부를 때마다, 발송 스크립트도 보내기 전에).
+-- subscriber 와 같이 공개 읽기 정책이 없고 anon·authenticated 권한을 거둔다. 쓰기는
+-- web/src/app/api/letter/route.ts 가 service_role 키로 아래 세 함수만 부른다.
+create table if not exists letter_subscriber (
+  id              bigserial primary key,
+  email           text not null unique check (email = lower(email) and length(email) <= 254),
+  token           uuid not null unique default gen_random_uuid(),
+  created_at      timestamptz not null default now(),   -- 처음 신청
+  agreed_at       timestamptz not null default now(),   -- 수집·이용 동의(폼의 체크). 확인 전 다시 신청하면 그때로
+  confirm_sent_at timestamptz,                           -- 확인 메일을 마지막으로 보낸 때
+  confirmed_at    timestamptz                            -- 메일 링크의 '구독 확인'
+);
+alter table letter_subscriber enable row level security;
+revoke all on letter_subscriber from anon, authenticated;
+
+-- 신청. 확인 메일을 보내야 하면 token, 아니면 null(이미 확인된 주소, 10분 안에 보낸 주소).
+-- 확인 메일 제한은 subscription_request 와 같다: 주소마다 10분에 한 통, 전체 한 시간에 30통. 넘으면 'letter_busy'.
+create or replace function letter_request(p_email text) returns uuid
+language plpgsql as $$
+declare t uuid; last_sent timestamptz;
+begin
+  delete from letter_subscriber
+  where confirmed_at is null and coalesce(confirm_sent_at, created_at) < now() - interval '7 days';
+  if (select count(*) from letter_subscriber where confirm_sent_at > now() - interval '1 hour') >= 30 then
+    raise exception 'letter_busy';
+  end if;
+  insert into letter_subscriber (email) values (lower(trim(p_email)))
+  on conflict (email) do update set agreed_at = now()
+    where letter_subscriber.confirmed_at is null
+  returning token, confirm_sent_at into t, last_sent;
+  if t is null or last_sent > now() - interval '10 minutes' then
+    return null;
+  end if;
+  update letter_subscriber set confirm_sent_at = now() where token = t;
+  return t;
+end $$;
+
+-- 확인. 마지막 확인 메일이 7일 안이어야 한다. 이미 확인된 것은 그대로 true.
+create or replace function letter_confirm(p_token uuid) returns boolean
+language sql as $$
+  update letter_subscriber set confirmed_at = now()
+  where token = p_token and confirmed_at is null and confirm_sent_at > now() - interval '7 days';
+  select exists (select 1 from letter_subscriber where token = p_token and confirmed_at is not null);
+$$;
+
+-- 해지. 행을 지운다. 없는 토큰이면 false.
+create or replace function letter_stop(p_token uuid) returns boolean
+language sql as $$
+  with gone as (delete from letter_subscriber where token = p_token returning 1)
+  select exists (select 1 from gone);
+$$;
+
+revoke execute on function letter_request(text), letter_confirm(uuid), letter_stop(uuid)
+  from public, anon, authenticated;
+grant execute on function letter_request(text), letter_confirm(uuid), letter_stop(uuid)
+  to service_role;
+
 -- ==== 공약 판정 이력·근거 원문 ====
 -- 판정은 지금처럼 규칙표(judge.py DECIDE_SQL)가 하고, 판정이 바뀔 때마다 "어떤 근거 기록의 어떤 버전
 -- 때문인지" 를 남긴다. 설계: docs/superpowers/specs/2026-10-12-pledge-evidence-tracking.md

@@ -1,0 +1,51 @@
+import Link from "@/lib/link";
+
+import { issueDate, listIssues } from "@/lib/issue";
+import { pageOg } from "@/lib/site";
+
+import { LetterForm } from "./LetterForm";
+
+const TITLE = "주간 이슈";
+const DESC = "한 주의 정치 이슈 하나를 쟁점·확인된 사실·각 입장의 말·아직 모르는 것으로 나눠 정리합니다.";
+
+export const metadata = {
+  title: TITLE,
+  alternates: { canonical: "/issue" },
+  description: DESC,
+  ...pageOg(`누렁소검은소 — ${TITLE}`, DESC, "/issue"),
+};
+
+export default function IssueList() {
+  const issues = listIssues();
+  return (
+    <div className="space-y-6">
+      <header className="space-y-1.5">
+        <h1 className="text-xl font-bold">{TITLE}</h1>
+        <p className="text-sm text-muted">{DESC} 특정 정당이나 후보를 지지하거나 반대하지 않습니다.</p>
+      </header>
+
+      {issues.length ? (
+        <ul className="divide-y divide-line rounded-lg border border-line bg-card">
+          {issues.map((i) => (
+            <li key={i.slug}>
+              <Link href={`/issue/${i.slug}`} className="block space-y-1 p-4 hover:bg-background">
+                <p className="text-xs text-muted">
+                  {i.period || issueDate(i.date)}
+                  {i.draft && <span className="ml-2 rounded border border-line px-1.5">미리보기 전용</span>}
+                </p>
+                <p className="font-semibold">{i.title}</p>
+                {i.summary && <p className="text-sm text-muted">{i.summary}</p>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rounded-lg border border-line bg-card p-6 text-sm">첫 호를 준비하고 있습니다.</p>
+      )}
+
+      <section className="rounded-lg border border-line bg-card p-5">
+        <LetterForm id="letter-list" />
+      </section>
+    </div>
+  );
+}

@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "@/lib/link";
 import { photo } from "@/lib/photo";
+import { issueDate, latestIssue } from "@/lib/issue";
+import { LetterForm } from "./issue/LetterForm";
 import {
   attendRate, officeBadge, CARD_COLS, CARD_REC_COLS, CARD_STAT_COLS, db, eok, hasBills, hasPledges, lastPart, OFFICES, partyColor, pct, shortDistrict, termText,
   type CardRecord, type CardStats, type Member, type OfficeTerm,
@@ -144,6 +146,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
     <div className="space-y-5">
       {/* 화면에는 머리글의 로고·이름이 제목 노릇을 한다. 화면 낭독기와 검색엔진용 제목만 둔다. */}
       <h1 className="sr-only">누렁소검은소 — 선출직 공약·의정활동 목록</h1>
+      {/* 이번 주 이슈. 첫 화면(검색어·쪽 없음)에만 둔다 — 목록을 찾는 사람에게는 걸리적거린다. */}
+      {!q && !party && !elect && !askedPage && <WeeklyIssue />}
       {/* 탭. 정렬은 탭마다 다르므로 탭을 옮길 때 sort 를 버린다. 검색어는 남긴다. */}
       <nav className="flex flex-wrap gap-1 border-b border-line text-sm">
         {["", ...OFFICES.filter((o) => offices.includes(o))].map((o) => {
@@ -462,5 +466,33 @@ function Empty() {
         <code>python collector/ingest.py all --age 22</code> 로 수집하세요.
       </p>
     </div>
+  );
+}
+
+/** 홈 맨 위 '이번 주 이슈' 칸. 최신 호의 제목·요약과 구독 신청. 호가 없으면 칸을 그리지 않는다.
+ *  web/content/issues 에 파일을 더하면 코드를 고치지 않아도 바뀐다(홈은 CDN 하루 캐시라 최대 하루 늦다). */
+function WeeklyIssue() {
+  const i = latestIssue();
+  if (!i) return null;
+  return (
+    <section aria-labelledby="weekly-issue" className="grid gap-5 rounded-lg border border-line bg-card p-5 md:grid-cols-[3fr_2fr]">
+      <div className="space-y-2">
+        <p className="text-xs text-muted">
+          이번 주 이슈 · {i.period || issueDate(i.date)}
+          {i.draft && <span className="ml-2 rounded border border-line px-1.5">미리보기 전용</span>}
+        </p>
+        <h2 id="weekly-issue" className="text-lg font-bold">
+          <Link href={`/issue/${i.slug}`} className="hover:underline">{i.title}</Link>
+        </h2>
+        {i.summary && <p className="text-sm leading-6 text-muted">{i.summary}</p>}
+        <p className="flex gap-4 pt-1 text-sm">
+          <Link href={`/issue/${i.slug}`} className="font-medium underline underline-offset-2">읽기</Link>
+          <Link href="/issue" className="text-muted underline underline-offset-2">지난 호</Link>
+        </p>
+      </div>
+      <div className="md:border-l md:border-line md:pl-5">
+        <LetterForm id="letter-home" />
+      </div>
+    </section>
   );
 }
