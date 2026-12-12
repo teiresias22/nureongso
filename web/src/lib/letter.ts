@@ -18,7 +18,7 @@ export function parseLetter(f: FormData): LetterParsed {
 /** 구독자 메일 주소를 두는 Supabase 서버의 위치. 개인정보처리방침의 국외 이전 고지에 그대로 실린다.
  *  Supabase 프로젝트 설정(General > Region)을 보고 채운다. 예: "대한민국(서울)", "일본(도쿄)", "미국(버지니아)".
  *  비어 있으면 실제 사이트에서 구독이 열리지 않는다 — 방침에 서버 위치 없이 메일 주소를 받지 않기 위해서다. */
-export const LETTER_DB_REGION = "";
+export const LETTER_DB_REGION = "일본(도쿄)";
 
 /** 메일을 실제로 보낼 수 있나. 주간 기록 메일과 같은 세 키를 쓴다(subscriptionOn 과 같은 조건)에 서버 위치까지.
  *  운영 DB 에 schema.sql '주간 이슈 뉴스레터' 덩어리를 적용하고 Resend 도메인을 확인한 뒤 Vercel 에 넣는다. */
