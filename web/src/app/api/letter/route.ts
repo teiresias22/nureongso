@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import nodemailer from "nodemailer";
 
 import { letterOn, parseLetter } from "@/lib/letter";
 import { SITE } from "@/lib/site";
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
   const url = new URL(req.url);
   const act = url.searchParams.get("do");
   const back = (done: string) => Response.redirect(new URL(`/letter?done=${done}`, req.url), 303);
-  // 키가 다 들어오기 전(운영 DB 적용·Resend 도메인 확인 전)에는 꺼져 있다. 실제 사이트에는 폼도 안 뜬다.
+  // 키가 다 들어오기 전(운영 DB 적용·Gmail 앱 비밀번호 전)에는 꺼져 있다. 실제 사이트에는 폼도 안 뜬다.
   if (!letterOn()) return back("off");
 
   if (act === "confirm" || act === "stop") {
@@ -46,13 +47,22 @@ export async function POST(req: Request) {
   return back("sent");
 }
 
+/** 확인 메일은 Gmail(SMTP)로 보낸다. Resend 는 is-a.dev 같은 무료 공용 도메인을 받지 않아서다.
+ *  GMAIL_USER 가 보내는 주소이고 GMAIL_APP_PASSWORD 는 그 계정의 앱 비밀번호(2단계 인증 필요)다.
+ *  이 둘은 이 파일 밖에서 읽지 않는다. Gmail 은 하루에 약 500통까지 보낸다. */
+const mailer = () =>
+  nodemailer.createTransport({
+    host: "smtp.gmail.com",
+    port: 465,
+    secure: true,
+    auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
+  });
+
 async function sendConfirm(email: string, token: string): Promise<boolean> {
-  const r = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: process.env.MAIL_FROM,
-      to: [email],
+  try {
+    await mailer().sendMail({
+      from: { name: "누렁소검은소", address: process.env.GMAIL_USER! },
+      to: email,
       subject: "[누렁소검은소] 주간 이슈 뉴스레터 구독 확인",
       text: [
         `누렁소검은소 주간 이슈 뉴스레터 구독 신청을 받았습니다.`,
@@ -66,7 +76,9 @@ async function sendConfirm(email: string, token: string): Promise<boolean> {
         `구독을 그만두려면: ${SITE}/letter?do=stop&t=${token}`,
         `— 누렁소검은소 ${SITE}`,
       ].join("\n"),
-    }),
-  });
-  return r.ok;
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -17,8 +17,9 @@
 ## 뉴스레터 구독과 발송
 
 - 신청: 홈·`/issue`·각 호 아래의 폼 → `/api/letter` → Supabase `letter_subscriber`(schema.sql '주간 이슈 뉴스레터').
-  확인 메일의 링크를 눌러야 구독이 시작된다(이중 확인). 실제 사이트에서는 `SUPABASE_SERVICE_ROLE_KEY`,
-  `RESEND_API_KEY`, `MAIL_FROM` 이 모두 있어야 폼이 보인다.
+  확인 메일의 링크를 눌러야 구독이 시작된다(이중 확인). 메일은 Gmail(SMTP)로 보낸다(Resend 는 is-a.dev 같은
+  무료 공용 도메인을 받지 않는다). 실제 사이트에서는 `SUPABASE_SERVICE_ROLE_KEY`, `GMAIL_USER`(보내는 주소),
+  `GMAIL_APP_PASSWORD`(그 계정의 앱 비밀번호) 가 모두 있어야 폼이 보인다. Gmail 은 하루 약 500통까지 보낸다.
 - 발송은 아직 없다. 만들 때 지킬 것:
   - `confirmed_at is not null` 인 주소에만 보낸다. 보내기 전에 7일 지난 미확인 신청을 지운다.
   - 메일마다 해지 링크 `/letter?do=stop&t=<token>` 과 `List-Unsubscribe: <https://…/api/letter?do=stop&t=<token>>`,
