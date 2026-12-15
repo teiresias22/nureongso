@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import Link from "@/lib/link";
 import { getIssue, issueDate } from "@/lib/issue";
-import { pageOg } from "@/lib/site";
+import { ldJson, pageOg, SITE } from "@/lib/site";
 
 import { LetterForm } from "../LetterForm";
 import { Markdown } from "../Markdown";
@@ -20,7 +20,8 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
     alternates: { canonical: url },
     // 미리보기 전용(draft) 호는 검색에 싣지 않는다. 실제 사이트에는 아예 안 뜬다.
     ...(i.draft && { robots: { index: false, follow: false } }),
-    ...pageOg(`누렁소검은소 주간 이슈 — ${i.title}`, i.summary, url, { type: "article" }),
+    ...pageOg(`누렁소검은소 주간 이슈 — ${i.title}`, i.summary, url,
+      { type: "article", publishedTime: i.date }),
   };
 }
 
@@ -29,6 +30,30 @@ export default async function IssuePage({ params }: P) {
   if (!i) notFound();
   return (
     <div className="space-y-8">
+      {/* 주간 이슈는 이 사이트가 직접 쓴 글이라 Article 로 알린다. 발행일과 발행 주체가
+          구조화돼 있어야 검색·인용 쪽이 글의 출처와 나이를 안다. */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: ldJson({
+            "@context": "https://schema.org",
+            "@type": "Article",
+            headline: i.title,
+            description: i.summary || undefined,
+            datePublished: i.date,
+            inLanguage: "ko",
+            mainEntityOfPage: `${SITE}/issue/${i.slug}`,
+            author: { "@type": "Organization", name: "누렁소검은소", url: SITE },
+            publisher: {
+              "@type": "Organization",
+              name: "누렁소검은소",
+              url: SITE,
+              logo: `${SITE}/icon.png`,
+            },
+            isPartOf: { "@type": "WebSite", name: "누렁소검은소", url: SITE },
+          }),
+        }}
+      />
       <article className="space-y-5">
         <header className="space-y-1.5 border-b border-line pb-4">
           <p className="text-xs text-muted">
