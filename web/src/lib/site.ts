@@ -23,12 +23,16 @@ const OG_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: "누�
  *  image: false 는 자기 opengraph-image 파일이 있는 경로(/m/[code])용이다. */
 export function pageOg(
   title: string, description: string, url: string,
-  { type = "website", image = true }: { type?: "website" | "article" | "profile"; image?: boolean } = {},
+  { type = "website", image = true, publishedTime }: {
+    type?: "website" | "article" | "profile"; image?: boolean; publishedTime?: string;
+  } = {},
 ) {
   return {
     openGraph: {
       type, siteName: "누렁소검은소", locale: "ko_KR", title, description, url,
       ...(image && { images: [OG_IMAGE] }),
+      // article 인 쪽(주간 이슈)만 발행일을 싣는다. 검색·공유 쪽이 글의 나이를 아는 값이다.
+      ...(publishedTime && { publishedTime }),
     },
     twitter: { card: "summary_large_image" as const, title, description },
   };

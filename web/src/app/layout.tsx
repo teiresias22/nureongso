@@ -11,6 +11,7 @@ import "./globals.css";
  *  클라이언트 이동이라 `_rsc` 키가 보던 쪽마다 달라져 CDN 을 못 타고 `/` 를 통째로 그렸다(332ms,
  *  prefetch 를 끈 뒤에도 그대로 — 2026-10-16 로그). <a> 면 `/` 문서 요청이라 CDN 하루 캐시가 받는다. */
 const NAV = [
+  { href: "/issue", label: "주간 이슈" },
   { href: "/my", label: "내 지역" },
   { href: "/stats", label: "통계" },
   { href: "/compare", label: "비교" },

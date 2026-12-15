@@ -2,7 +2,6 @@ import Image from "next/image";
 import Link from "@/lib/link";
 import { photo } from "@/lib/photo";
 import { issueDate, latestIssue } from "@/lib/issue";
-import { LetterForm } from "./issue/LetterForm";
 import {
   attendRate, officeBadge, CARD_COLS, CARD_REC_COLS, CARD_STAT_COLS, db, eok, hasBills, hasPledges, lastPart, OFFICES, partyColor, pct, shortDistrict, termText,
   type CardRecord, type CardStats, type Member, type OfficeTerm,
@@ -146,7 +145,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
     <div className="space-y-5">
       {/* 화면에는 머리글의 로고·이름이 제목 노릇을 한다. 화면 낭독기와 검색엔진용 제목만 둔다. */}
       <h1 className="sr-only">누렁소검은소 — 선출직 공약·의정활동 목록</h1>
-      {/* 이번 주 이슈. 첫 화면(검색어·쪽 없음)에만 둔다 — 목록을 찾는 사람에게는 걸리적거린다. */}
+      {/* 주간 이슈 한 줄. 첫 화면(검색어·쪽 없음)에만 둔다 — 목록을 찾는 사람에게는 걸리적거린다. */}
       {!q && !party && !elect && !askedPage && <WeeklyIssue />}
       {/* 탭. 정렬은 탭마다 다르므로 탭을 옮길 때 sort 를 버린다. 검색어는 남긴다. */}
       <nav className="flex flex-wrap gap-1 border-b border-line text-sm">
@@ -469,29 +468,36 @@ function Empty() {
   );
 }
 
-/** 홈 맨 위 '이번 주 이슈' 칸. 최신 호의 제목·요약과 구독 신청. 호가 없으면 칸을 그리지 않는다.
- *  web/content/issues 에 파일을 더하면 코드를 고치지 않아도 바뀐다(홈은 CDN 하루 캐시라 최대 하루 늦다). */
+/** 홈 맨 위 주간 이슈 한 줄. 최신 호 제목만 간결하게 보여주고, 요약과 구독 신청은
+ *  이슈 목록·상세 페이지에서만 받는다. 호가 없으면 줄을 그리지 않는다.
+ *  web/content/issues 에 파일을 더하면 코드를 고치지 않아도 바뀐다(홈은 CDN 하루 캐시라 최대 하루 늦다).
+ *
+ *  이름표는 발행 주가 이번 주(월~일, 한국 시각)일 때만 '이번 주 이슈'다. 이번 주 호가
+ *  아직 안 나온 동안 지난 호를 '이번 주'라고 하면 거짓말이 되므로 '최근 이슈'로 적는다. */
 function WeeklyIssue() {
   const i = latestIssue();
   if (!i) return null;
+  const mondayOf = (ymd: string) => {
+    const d = new Date(`${ymd}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    return d.getTime();
+  };
+  const todayKst = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+  const label = mondayOf(i.date) >= mondayOf(todayKst) ? "이번 주 이슈" : "최근 이슈";
   return (
-    <section aria-labelledby="weekly-issue" className="grid gap-5 rounded-lg border border-line bg-card p-5 md:grid-cols-[3fr_2fr]">
-      <div className="space-y-2">
-        <p className="text-xs text-muted">
-          이번 주 이슈 · {i.period || issueDate(i.date)}
-          {i.draft && <span className="ml-2 rounded border border-line px-1.5">미리보기 전용</span>}
-        </p>
-        <h2 id="weekly-issue" className="text-lg font-bold">
+    <section aria-labelledby="weekly-issue" className="rounded-lg border border-line bg-card px-4 py-3">
+      <div className="flex items-center gap-2 text-sm">
+        <span className="shrink-0 rounded border border-line px-1.5 py-0.5 text-xs text-muted">{label}</span>
+        <h2 id="weekly-issue" className="min-w-0 truncate font-semibold">
           <Link href={`/issue/${i.slug}`} className="hover:underline">{i.title}</Link>
         </h2>
-        {i.summary && <p className="text-sm leading-6 text-muted">{i.summary}</p>}
-        <p className="flex gap-4 pt-1 text-sm">
-          <Link href={`/issue/${i.slug}`} className="font-medium underline underline-offset-2">읽기</Link>
-          <Link href="/issue" className="text-muted underline underline-offset-2">지난 호</Link>
-        </p>
-      </div>
-      <div className="md:border-l md:border-line md:pl-5">
-        <LetterForm id="letter-home" />
+        <span className="hidden shrink-0 text-xs text-muted md:inline">{i.period || issueDate(i.date)}</span>
+        {i.draft && <span className="shrink-0 rounded border border-line px-1.5 text-xs">미리보기 전용</span>}
+        <Link href="/issue" className="ml-auto shrink-0 text-xs text-muted underline underline-offset-2 hover:text-foreground">
+          지난 호
+        </Link>
       </div>
     </section>
   );
