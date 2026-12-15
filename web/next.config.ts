@@ -3,10 +3,14 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // 주간 이슈(web/content/issues/*.md)는 요청 때 파일에서 읽는다(lib/issue.ts). 홈은 요청마다 그려지므로
   // 그 함수에 파일이 같이 실려야 한다. 키는 경로 glob 이라 '[slug]' 대신 '/issue/**' 로 적는다.
+  // 사이트맵도 주간 이슈 목록을 읽으므로 같이 싣는다. 메타데이터 라우트 키는 슬래시 없는
+  // 'sitemap.xml' 로 잡히는 경우가 있어 두 표기를 다 둔다.
   outputFileTracingIncludes: {
     "/": ["./content/issues/**"],
     "/issue": ["./content/issues/**"],
     "/issue/**": ["./content/issues/**"],
+    "sitemap.xml": ["./content/issues/**"],
+    "/sitemap.xml": ["./content/issues/**"],
   },
   images: {
     // 국회 사진 서버는 1MB PNG 원본을 준다. 그걸 40px 칸에 그리고 있었다.
