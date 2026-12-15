@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { db, myPath, regionsOf, type Area } from "@/lib/db";
+import { listIssues } from "@/lib/issue";
 import { SITE } from "@/lib/site";
 
 export const revalidate = 86400;
@@ -67,11 +68,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     keep.has(b.bill_id) || (b.proposed_at ?? "") >= recent ||
     (!!b.proc_result && b.proc_result !== "대안반영폐기" && b.proc_result !== "철회"));
 
+  // 주간 이슈는 원본이 여기 있는 고유 콘텐츠다. 사이트맵에 없으면 내부 링크로만 발견돼
+  // 색인이 늦어진다. draft 호는 listIssues 가 실제 사이트에서 이미 걸러 낸다.
+  const issues = listIssues();
+
   return [
-    ...["", "/my", "/stats", "/compare", "/network", "/rules", "/about"].map((p) => ({
+    // 데이터가 매일 바뀌는 쪽만 lastModified 를 오늘로 둔다. 소개·판정 기준·개인정보처리방침은
+    // 내용이 바뀔 때만 바뀌므로 날짜를 적지 않는다 — 매일 오늘로 적으면 구글이 lastmod 를 안 믿는다.
+    ...["", "/my", "/stats", "/compare", "/network"].map((p) => ({
       url: `${SITE}${p}`,
       lastModified: now,
       priority: p === "" ? 1 : 0.5,
+    })),
+    ...["/rules", "/about", "/privacy"].map((p) => ({ url: `${SITE}${p}`, priority: 0.5 })),
+    {
+      url: `${SITE}/issue`,
+      ...(issues[0] && { lastModified: new Date(issues[0].date) }),
+      priority: 0.7,
+    },
+    ...issues.map((i) => ({
+      url: `${SITE}/issue/${i.slug}`,
+      lastModified: new Date(i.date),
+      priority: 0.7,
     })),
     // Next 는 url 을 <loc> 에 이스케이프 없이 넣는다(resolve-route-data.js). 날 '&' 하나면
     // 사이트맵 XML 전체가 깨져 2만 주소가 통째로 읽히지 않는다.
