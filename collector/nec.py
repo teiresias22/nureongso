@@ -90,7 +90,8 @@ def fetch(op: str, **params) -> list[dict]:
         while True:
             q = {"serviceKey": KEY, "resultType": "json", "pageNo": page,
                  "numOfRows": 100, **params}
-            data = get_json(c, url, q, tries=3, what=f"{op} {params}")
+            # 선관위 API 는 끊김이 잦다. 5, 10, 20, 40초를 쉬며 다섯 번까지 해 본다.
+            data = get_json(c, url, q, tries=5, what=f"{op} {params}")
 
             rows, total = parse(data, op, params)
             if rows is None:  # 데이터 없음
@@ -531,7 +532,15 @@ def ingest_pledges(cur, office: str, latest_only: bool = True) -> int:
                   file=sys.stderr)
             continue
         for huboid, mcode in people:
-            rows = fetch("pledge", sgId=sg_id, sgTypecode=code, cnddtId=huboid)
+            # 한 사람의 공약 호출이 끝내 실패해도 나머지는 받는다. 공약은 선거 뒤로 바뀌지
+            # 않으므로 이번 회차에 못 받은 사람은 지난 회차의 공약이 그대로 남는다.
+            # 실패는 FAILED 에 적어 두었다가 main() 끝에서 빨간불로 알린다.
+            try:
+                rows = fetch("pledge", sgId=sg_id, sgTypecode=code, cnddtId=huboid)
+            except RuntimeError as e:
+                FAILED.append(f"{office} {huboid}: {e}")
+                print(f"  ! 건너뜀 {office} {huboid}: {e}", file=sys.stderr)
+                continue
             if not rows:
                 continue
             r = rows[0]
@@ -584,6 +593,7 @@ def ingest_pledges(cur, office: str, latest_only: bool = True) -> int:
 # --------------------------------------------------------------------------- run
 
 OFFICES = ["시도지사", "교육감", "구시군의장"]  # 늘리려면 여기에 추가.
+FAILED: list[str] = []  # 건너뛴 호출. 받은 것은 커밋하고, 하나라도 있으면 끝에 실패로 끝낸다.
 
 
 def main():
@@ -637,6 +647,12 @@ def main():
                     n = ingest_pledges(cur, o)
                 conn.commit()
                 print(f"[pledges] {o} {n}건", file=sys.stderr)
+
+    if FAILED:
+        print(f"[nec] 끝내 못 받은 호출 {len(FAILED)}건:", file=sys.stderr)
+        for f in FAILED:
+            print(f"  {f}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
