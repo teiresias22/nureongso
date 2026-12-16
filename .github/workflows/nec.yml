@@ -10,6 +10,10 @@ on:
       office:
         description: "비우면 시도지사·교육감·구시군의장 전부"
         default: ""
+      refresh:
+        description: "공약이 이미 있는 당선인도 다시 받기"
+        type: boolean
+        default: false
 
 concurrency:
   group: ingest # 의정활동 수집과 같은 그룹. 두 수집기가 member 를 함께 쓴다.
@@ -35,14 +39,15 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          REFRESH: ${{ inputs.refresh && '--refresh' || '' }}
         run: |
           python nec.py elections
           if [ -n "${{ inputs.office }}" ]; then
             python nec.py winners --office "${{ inputs.office }}"
-            python nec.py pledges --office "${{ inputs.office }}"
+            python nec.py pledges --office "${{ inputs.office }}" $REFRESH
           else
             python nec.py winners
-            python nec.py pledges
+            python nec.py pledges $REFRESH
           fi
           # member_stats 갱신(ingest.py refresh)은 여기서 하지 않는다. 매일 04:00 ingest.yml 이
           # 하므로 새 당선인·공약은 다음 날 아침 화면에 붙는다.

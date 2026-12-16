@@ -506,8 +506,12 @@ def num(v):
 # --------------------------------------------------------------------------- 공약
 
 
-def ingest_pledges(cur, office: str, latest_only: bool = True) -> int:
-    """선거공약 API. 공약서 제출 대상 직위만 제공한다(대통령/시도지사/구시군의장/교육감)."""
+def ingest_pledges(cur, office: str, latest_only: bool = True, refresh: bool = False) -> int:
+    """선거공약 API. 공약서 제출 대상 직위만 제공한다(대통령/시도지사/구시군의장/교육감).
+
+    공약서는 선거가 끝나면 바뀌지 않는다. 그래서 이미 공약이 들어온 당선인은 건너뛰고
+    아직 없는 사람(새 선거의 당선인, 지난번에 못 받은 사람)만 부른다. refresh 면 전부 다시 받는다.
+    """
     code = OFFICE_CODE[office]
     if code not in PLEDGE_TYPES:
         print(f"  {office}: 선거공약 API 대상이 아닙니다 (공약서 제출 의무 없음).",
@@ -531,6 +535,16 @@ def ingest_pledges(cur, office: str, latest_only: bool = True) -> int:
             print(f"  {office} {sg_id}: 당선인이 없습니다. 먼저 `nec.py winners` 를 실행하세요.",
                   file=sys.stderr)
             continue
+        if not refresh:
+            cur.execute(
+                "select distinct d.member_code from pledge_doc d join pledge p on p.doc_id = d.id"
+                " where d.election_id = %s and d.kind = '공약서'", (sg_id,),
+            )
+            have = {r[0] for r in cur.fetchall()}
+            skipped = sum(1 for _, m in people if m in have)
+            people = [(h, m) for h, m in people if m not in have]
+            if skipped:
+                print(f"  {office} {sg_id}: 공약이 이미 있는 {skipped}명은 건너뜀", file=sys.stderr)
         for huboid, mcode in people:
             # 한 사람의 공약 호출이 끝내 실패해도 나머지는 받는다. 공약은 선거 뒤로 바뀌지
             # 않으므로 이번 회차에 못 받은 사람은 지난 회차의 공약이 그대로 남는다.
@@ -602,6 +616,8 @@ def main():
                    choices=["elections", "winners", "candidates", "ballots",
                             "pledges", "all"])
     p.add_argument("--office", default=None, help=f"기본값: {', '.join(OFFICES)}")
+    p.add_argument("--refresh", action="store_true",
+                   help="공약이 이미 있는 당선인도 다시 받는다 (기본은 없는 사람만)")
     p.add_argument("--all-elections", action="store_true",
                    help="역대 선거 전부 (기본은 최근 1회)")
     args = p.parse_args()
@@ -644,7 +660,7 @@ def main():
         if args.step in ("pledges", "all"):
             for o in offices:
                 with conn.cursor() as cur:
-                    n = ingest_pledges(cur, o)
+                    n = ingest_pledges(cur, o, refresh=args.refresh)
                 conn.commit()
                 print(f"[pledges] {o} {n}건", file=sys.stderr)
 
