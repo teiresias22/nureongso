@@ -6,7 +6,7 @@ name: 주간 이슈 올리기
 # 바뀐 호만 실제로 쓰고, 쓸 때마다 weekly_issue_revision 에 커밋 SHA 와 함께 한 줄이 남는다.
 on:
   push:
-    branches: [master, feat/issue-db]  # 임시: 병합 전 표 채우기. 병합 전에 지운다
+    branches: [master]
     paths:
       - "issues/**"
       - "supabase/weekly_issue.sql"
