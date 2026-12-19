@@ -91,7 +91,11 @@ export const metadata: Metadata = {
     url: "/",
   },
   twitter: { card: "summary_large_image", title: TITLE, description: DESC },
-  alternates: { canonical: "/" },
+  alternates: {
+    canonical: "/",
+    // 주간 이슈 피드. 구독기·네이버 서치어드바이저가 홈에서 찾는다.
+    types: { "application/rss+xml": [{ url: "/issue/rss.xml", title: "누렁소검은소 — 주간 이슈" }] },
+  },
   // 검색엔진 소유 확인. 이 토큰은 페이지 소스에 그대로 실려 누구나 읽는 값이고,
   // 구글에 소유를 증명할 뿐 아무 권한도 주지 않는다. 그래서 그냥 코드에 둔다.
   // 확인 방식마다 토큰이 다르다 — 둘 다 'URL 접두어 + HTML 태그' 용이다.

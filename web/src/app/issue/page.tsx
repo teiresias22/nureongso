@@ -10,7 +10,11 @@ const DESC = "한 주의 정치 이슈 하나를 쟁점·확인된 사실·각 �
 
 export const metadata = {
   title: TITLE,
-  alternates: { canonical: "/issue" },
+  // 페이지가 alternates 를 적으면 레이아웃 것을 통째로 갈아 끼우므로 피드 주소도 여기 다시 적는다.
+  alternates: {
+    canonical: "/issue",
+    types: { "application/rss+xml": [{ url: "/issue/rss.xml", title: `누렁소검은소 — ${TITLE}` }] },
+  },
   description: DESC,
   ...pageOg(`누렁소검은소 — ${TITLE}`, DESC, "/issue"),
 };
