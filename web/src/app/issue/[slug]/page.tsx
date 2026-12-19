@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import Link from "@/lib/link";
+import { db, lastPart } from "@/lib/db";
 import { getIssue, issueDate } from "@/lib/issue";
+import type { Block, Inline } from "@/lib/issue-md";
+import { peopleIn } from "@/lib/issue-people";
 import { ldJson, pageOg, SITE } from "@/lib/site";
 
 import { LetterForm } from "../LetterForm";
@@ -30,9 +33,27 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   };
 }
 
+/** 본문 글자만 이어 붙인다(이름 찾기용). */
+const plain = (blocks: Block[]): string =>
+  blocks.map((b) => {
+    const t = (parts: Inline[]) => parts.map((p) => p.text).join("");
+    if (b.t === "list") return b.items.map((it) => `${t(it.text)}\n${plain(it.children)}`).join("\n");
+    return t(b.text);
+  }).join("\n");
+
+type Person = { code: string; name: string; office: string | null; party: string | null };
+
+/** 본문에 나온 현직. 못 읽으면 칸을 그리지 않는다(글은 그대로 나온다). 현직은 558명이라 1000행 상한 아래다. */
+async function mentioned(text: string): Promise<Person[]> {
+  const { data, error } = await db.from("member").select("code, name, office, party").eq("is_incumbent", true);
+  if (error || !data) return [];
+  return peopleIn(text, data as Person[]);
+}
+
 export default async function IssuePage({ params }: P) {
   const i = await getIssue((await params).slug);
   if (!i) notFound();
+  const people = await mentioned(`${i.title}\n${i.summary}\n${plain(i.blocks)}`);
   return (
     <div className="space-y-8">
       {/* 주간 이슈는 이 사이트가 직접 쓴 글이라 Article 로 알린다. 발행일과 발행 주체가
@@ -73,6 +94,22 @@ export default async function IssuePage({ params }: P) {
         </header>
         <Markdown blocks={i.blocks} />
       </article>
+      {people.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">이 글에 나온 사람의 기록</h2>
+          <p className="text-xs text-muted">본문에 이름이 나온 현직입니다. 공약·발의·표결·출석·재산 기록으로 이어집니다.</p>
+          <ul className="flex flex-wrap gap-2">
+            {people.map((p) => (
+              <li key={p.code}>
+                <Link href={`/m/${p.code}`} className="block rounded-md border border-line bg-card px-3 py-1.5 text-sm hover:bg-background">
+                  <span className="font-semibold">{p.name}</span>
+                  <span className="ml-1.5 text-muted">{[p.office ?? "국회의원", lastPart(p.party)].filter(Boolean).join(" · ")}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="rounded-lg border border-line bg-card p-5">
         <LetterForm id="letter-issue" />
       </section>

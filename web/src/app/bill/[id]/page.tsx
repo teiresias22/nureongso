@@ -3,6 +3,7 @@ import { cache } from "react";
 import Link from "@/lib/link";
 import { notFound } from "next/navigation";
 import { dbLive as db, lastPart, partyLine, partyColor, type Bill } from "@/lib/db";
+import { billListed } from "@/lib/bill-index";
 import { ldJson, pageOg, SITE } from "@/lib/site";
 import { StackBar, type Part } from "../../m/[code]/charts";
 
@@ -35,10 +36,18 @@ export async function generateMetadata(
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Metadata> {
   const { id } = await params;
-  const { data } = await getBill(id);
+  const [{ data }, voted, evidence] = await Promise.all([
+    getBill(id),
+    // 사이트맵과 같은 규칙으로 검색에 낼지 가른다(lib/bill-index.ts). 행은 받지 않고 있는지만 센다.
+    db.from("plenary_bill").select("bill_id", { count: "exact", head: true }).eq("bill_id", id),
+    db.from("pledge_evidence").select("id", { count: "exact", head: true }).eq("kind", "bill").eq("ref_id", id),
+  ]);
   if (!data) return { title: "찾을 수 없는 법안" };
 
-  const b = data as Pick<Bill, "name" | "bill_no" | "proc_result"> & { summary: string | null };
+  const b = data as Pick<Bill, "name" | "bill_no" | "proc_result" | "proposed_at"> & { summary: string | null };
+  // 세는 조회가 실패하면 검색에 남긴다 — 일시 오류로 noindex 가 CDN 에 7일 박히지 않게.
+  const listed = voted.error || evidence.error ||
+    billListed(b, { voted: (voted.count ?? 0) > 0, evidence: (evidence.count ?? 0) > 0 });
   // 국회가 준 제안이유 원문을 그대로 줄인다. 새로 요약하지 않는다.
   const description = b.summary
     ? stripHead(b.summary).replace(/\s+/g, " ").slice(0, 160)
@@ -50,6 +59,7 @@ export async function generateMetadata(
     description,
     // 예전 링크의 ?from= 같은 검색어가 붙어 와도 한 주소로 모은다.
     alternates: { canonical: `/bill/${id}` },
+    ...(!listed && { robots: { index: false, follow: true } }),
     ...pageOg(title, description, `/bill/${id}`, { type: "article" }),
   };
 }

@@ -161,9 +161,8 @@ export async function generateMetadata(
 
   const m = member as Pick<Member, "name" | "office" | "party" | "district">;
   const s = (stats ?? undefined) as MemberStats | undefined;
-  const who = [m.office ?? "국회의원", lastPart(m.party), shortDistrict(m.district)]
-    .filter(Boolean)
-    .join(" ");
+  const tags = [lastPart(m.party), shortDistrict(m.district)].filter(Boolean).join("·");
+  const who = `${m.name} ${m.office ?? "국회의원"}${tags ? `(${tags})` : ""}`;
 
   // 검색 결과에서 클릭을 만드는 건 홍보 문구가 아니라 수치다.
   const facts: string[] = [];
@@ -175,10 +174,18 @@ export async function generateMetadata(
   if (r?.days) facts.push(`본회의 출석 ${pct(r.present ?? 0, r.days)}%`);
   if (r?.net_k != null) facts.push(`순재산 ${eok(r.net_k)}`);
 
-  const title = `${m.name} · ${who}`;
+  // 제목 뒤에는 사람들이 이름 옆에 붙여 치는 말('홍길동 재산', '홍길동 출석률')을 이 쪽에 실제로 있는 것만 단다.
+  // 이름과 직위만이면 그 검색어가 설명에만 있어 제목으로 맞지 않았다.
+  const topics = [
+    hasPledges(s) && "공약",
+    hasBills(s) && "발의",
+    r?.days && "출석률",
+    r?.net_k != null && "재산",
+  ].filter(Boolean);
+  const title = `${who} ${topics.length ? topics.join("·") : "공약·활동"} 기록`;
   const description = facts.length
-    ? `${title}. ${facts.join(" · ")}. 공약·의정활동·재산 등 공개 기록을 원문 출처와 함께 봅니다.`
-    : `${title}. 공약과 활동 기록을 원문 출처와 함께 봅니다.`;
+    ? `${who}. ${facts.join(" · ")}. 공약·의정활동·재산 등 공개 기록을 원문 출처와 함께 봅니다.`
+    : `${who}. 공약과 활동 기록을 원문 출처와 함께 봅니다.`;
 
   return {
     title,

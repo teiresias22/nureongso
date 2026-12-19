@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { db, myPath, regionsOf, type Area } from "@/lib/db";
+import { billListed } from "@/lib/bill-index";
 import { listIssues } from "@/lib/issue";
 import { SITE } from "@/lib/site";
 
@@ -61,12 +62,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // 법안 2.2만 쪽을 다 내면 크롤러가 거의 한 번씩만 열어 CDN 이 안 맞고, 한 바퀴가 Vercel 무료 CPU 의
   // 1/7 이었다(2026-10). 결과가 났거나·표결했거나·공약 근거거나·최근 180일 법안만 낸다(약 5.9천).
-  // 빠진 법안도 의원 페이지 링크로 닿고 색인에서 지우지 않는다.
-  const keep = new Set([...voted.map((v) => v.bill_id), ...evidence.map((e) => e.ref_id)]);
-  const recent = new Date(now.getTime() - 180 * 86400e3).toISOString().slice(0, 10);
+  // 빠진 법안도 의원 페이지 링크로 닿는다.
+  // 빠진 법안은 법안 쪽에서도 noindex 다 — 같은 규칙(lib/bill-index.ts)을 쓴다.
+  const votedSet = new Set(voted.map((v) => v.bill_id));
+  const evidenceSet = new Set(evidence.map((e) => e.ref_id));
   const listed = bills.filter((b) =>
-    keep.has(b.bill_id) || (b.proposed_at ?? "") >= recent ||
-    (!!b.proc_result && b.proc_result !== "대안반영폐기" && b.proc_result !== "철회"));
+    billListed(b, { voted: votedSet.has(b.bill_id), evidence: evidenceSet.has(b.bill_id) }, now));
 
   // 주간 이슈는 원본이 여기 있는 고유 콘텐츠다. 사이트맵에 없으면 내부 링크로만 발견돼
   // 색인이 늦어진다. 발행된 호만 나온다. 못 읽으면 이번 사이트맵에서만 뺀다.
