@@ -10,8 +10,13 @@ import { Markdown } from "../Markdown";
 
 type P = { params: Promise<{ slug: string }> };
 
+// 호는 DB(weekly_issue)에서 읽는다. 처음 열릴 때 그려 두고 1시간마다(또는 캐시 태그 무효화 때) 다시 그린다.
+// 빌드 때 미리 그리지 않는다 — 새 호가 배포 없이 생기므로 목록을 빌드에 묶지 않는다.
+export const revalidate = 3600;
+export const generateStaticParams = async () => [];
+
 export async function generateMetadata({ params }: P): Promise<Metadata> {
-  const i = getIssue((await params).slug);
+  const i = await getIssue((await params).slug);
   if (!i) return {};
   const url = `/issue/${i.slug}`;
   return {
@@ -26,7 +31,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 }
 
 export default async function IssuePage({ params }: P) {
-  const i = getIssue((await params).slug);
+  const i = await getIssue((await params).slug);
   if (!i) notFound();
   return (
     <div className="space-y-8">

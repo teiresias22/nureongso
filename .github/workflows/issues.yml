@@ -1,0 +1,83 @@
+name: 주간 이슈 올리기
+
+# issues/*.md(주간 이슈 원고)를 DB 의 weekly_issue 표에 올린다(collector/issues.py). 사이트는 그 표에서 읽으므로
+# 새 호·정정이 사이트 배포 없이 반영된다(페이지는 최대 1시간 뒤, 바로 보이게 하는 법은 issues/README.md).
+# 표 정의(supabase/weekly_issue.sql)도 매번 다시 적용한다 — 몇 번을 돌려도 같은 결과가 되게 써 두었다.
+# 바뀐 호만 실제로 쓰고, 쓸 때마다 weekly_issue_revision 에 커밋 SHA 와 함께 한 줄이 남는다.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "issues/**"
+      - "supabase/weekly_issue.sql"
+      - "collector/issues.py"
+      - ".github/workflows/issues.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: issues
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: collector/requirements.txt
+
+      - run: pip install -r requirements.txt
+        working-directory: collector
+
+      - name: 원고 모양 확인
+        working-directory: collector
+        run: python issues.py check ../issues
+
+      - name: 표 정의 적용
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          sql = open("../supabase/weekly_issue.sql", encoding="utf-8").read()
+          with psycopg.connect(os.environ["DATABASE_URL"]) as c:
+              c.execute(sql)
+          PY
+
+      - name: 원고 올리기
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ISSUE_SOURCE: ${{ github.sha }}
+        run: python issues.py sync ../issues
+
+      # 표에 들어간 본문이 원고와 글자 하나까지 같은지 md5 로 맞춰 본다. 다르면 실패한다.
+      - name: 결과 요약
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import hashlib, os, sys, psycopg
+          from pathlib import Path
+          import issues
+          local = {i.slug: i for i in issues.load(Path("../issues"))}
+          bad = 0
+          print("| 호 | 상태 | 제목 | 본문 일치 | 이력 |\n|---|---|---|---|---|")
+          with psycopg.connect(os.environ["DATABASE_URL"]) as c, c.cursor() as cur:
+              cur.execute("""select w.slug, w.status, w.title, w.issue_date::text, w.period, w.summary, md5(w.body),
+                                    (select count(*) from weekly_issue_revision r where r.slug = w.slug)
+                             from weekly_issue w order by w.issue_date desc, w.slug desc""")
+              for slug, status, title, date, period, summary, md5, revs in cur.fetchall():
+                  i = local.get(slug)
+                  same = bool(i) and (title, date, period, summary, status) == (i.title, i.date, i.period, i.summary, i.status) \
+                      and md5 == hashlib.md5(i.body.encode("utf-8")).hexdigest()
+                  bad += bool(i) and not same
+                  print(f"| {slug} | {status} | {title} | {'같음' if same else ('원고 없음' if not i else '다름')} | {revs} |")
+          sys.exit(1 if bad else 0)
+          PY

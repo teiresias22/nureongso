@@ -470,12 +470,13 @@ function Empty() {
 
 /** 홈 맨 위 주간 이슈 한 줄. 최신 호 제목만 간결하게 보여주고, 요약과 구독 신청은
  *  이슈 목록·상세 페이지에서만 받는다. 호가 없으면 줄을 그리지 않는다.
- *  web/content/issues 에 파일을 더하면 코드를 고치지 않아도 바뀐다(홈은 CDN 하루 캐시라 최대 하루 늦다).
+ *  DB weekly_issue 표에서 읽는다(lib/issue.ts). 홈은 CDN 하루 캐시라 최대 하루 늦다 — 캐시 태그 issues 를
+ *  무효화하면 바로 바뀐다(issues/README.md).
  *
  *  이름표는 발행 주가 이번 주(월~일, 한국 시각)일 때만 '이번 주 이슈'다. 이번 주 호가
  *  아직 안 나온 동안 지난 호를 '이번 주'라고 하면 거짓말이 되므로 '최근 이슈'로 적는다. */
-function WeeklyIssue() {
-  const i = latestIssue();
+async function WeeklyIssue() {
+  const i = await latestIssue();
   if (!i) return null;
   const mondayOf = (ymd: string) => {
     const d = new Date(`${ymd}T00:00:00Z`);

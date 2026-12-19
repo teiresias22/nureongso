@@ -46,7 +46,7 @@ assert.equal(b[5].level, 3);
 assert.equal(b[6].text[0].text, "문단 한 줄 다음 줄");
 
 // 실제 호가 모두 읽히는가
-const dir = new URL("../../content/issues/", import.meta.url);
+const dir = new URL("../../../issues/", import.meta.url);
 for (const name of readdirSync(dir).filter((n) => n.endsWith(".md") && n !== "README.md")) {
   assert.ok(isSlug(name.slice(0, -3)), `${name}: 파일 이름은 영문 소문자·숫자·- 만`);
   const p = splitFront(readFileSync(new URL(name, dir), "utf8"));

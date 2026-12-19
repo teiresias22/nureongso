@@ -1061,6 +1061,9 @@ revoke execute on function subscription_request(text, text, text), subscription_
 grant execute on function subscription_request(text, text, text), subscription_confirm(uuid), subscription_stop(uuid)
   to service_role;
 
+-- ==== 주간 이슈 본문 ====
+-- 표 정의는 supabase/weekly_issue.sql 에 따로 있다. .github/workflows/issues.yml 이 push 때마다 그 파일을 다시 적용한다.
+
 -- ==== 주간 이슈 뉴스레터: 구독 ====
 -- 홈·/issue 의 신청 폼으로 받은 사람. 지역 메일(subscriber)과는 따로 둔다 — 받는 것도, 동의한 목적도 다르다.
 -- 메일 주소와 신청·동의·확인 시각만 둔다. 해지하면 행을 지우고, 확인하지 않은 신청은 7일 뒤 지운다

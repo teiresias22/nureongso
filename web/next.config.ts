@@ -1,17 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // 주간 이슈(web/content/issues/*.md)는 요청 때 파일에서 읽는다(lib/issue.ts). 홈은 요청마다 그려지므로
-  // 그 함수에 파일이 같이 실려야 한다. 키는 경로 glob 이라 '[slug]' 대신 '/issue/**' 로 적는다.
-  // 사이트맵도 주간 이슈 목록을 읽으므로 같이 싣는다. 메타데이터 라우트 키는 슬래시 없는
-  // 'sitemap.xml' 로 잡히는 경우가 있어 두 표기를 다 둔다.
-  outputFileTracingIncludes: {
-    "/": ["./content/issues/**"],
-    "/issue": ["./content/issues/**"],
-    "/issue/**": ["./content/issues/**"],
-    "sitemap.xml": ["./content/issues/**"],
-    "/sitemap.xml": ["./content/issues/**"],
-  },
   images: {
     // 국회 사진 서버는 1MB PNG 원본을 준다. 그걸 40px 칸에 그리고 있었다.
     // 목록 한 장에 300MB 가 넘어가서 next/image 로 줄여 받는다.
@@ -48,7 +37,10 @@ const nextConfig: NextConfig = {
     // 미리 줄인 의원 사진(collector/photos.py). 임기 중엔 안 바뀌고, 바뀌면 다음 실행이 같은 이름에 덮어쓴다.
     const photo = [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }];
     return [
-      ...["/", "/stats", "/compare", "/my"].map((source) => ({ source, headers: cdn(1) })),
+      // 홈은 주간 이슈 한 줄을 DB 에서 읽는다(lib/issue.ts). 새 호·정정 때 캐시 태그 issues 를 무효화하면
+      // 하루를 기다리지 않고 다시 그린다(issues/README.md '바로 반영하기').
+      { source: "/", headers: [...cdn(1), { key: "Vercel-Cache-Tag", value: "issues" }] },
+      ...["/stats", "/compare", "/my"].map((source) => ({ source, headers: cdn(1) })),
       // 인물 쪽은 역대 4천여 명을 크롤러가 법안 발의자 링크로 돌아 하루로는 거의 안 맞았다(2026-10,
       // /m 이 Active CPU 1위). 3일 들고 있는다 — 현직의 새 법안·표결·판정은 최대 3일 늦게 보인다.
       { source: "/m/:path*", headers: cdn(3) },

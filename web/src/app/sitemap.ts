@@ -69,8 +69,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     (!!b.proc_result && b.proc_result !== "대안반영폐기" && b.proc_result !== "철회"));
 
   // 주간 이슈는 원본이 여기 있는 고유 콘텐츠다. 사이트맵에 없으면 내부 링크로만 발견돼
-  // 색인이 늦어진다. draft 호는 listIssues 가 실제 사이트에서 이미 걸러 낸다.
-  const issues = listIssues();
+  // 색인이 늦어진다. 발행된 호만 나온다. 못 읽으면 이번 사이트맵에서만 뺀다.
+  const issues = await listIssues().catch(() => []);
 
   return [
     // 데이터가 매일 바뀌는 쪽만 lastModified 를 오늘로 둔다. 소개·판정 기준·개인정보처리방침은

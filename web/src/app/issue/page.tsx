@@ -15,8 +15,11 @@ export const metadata = {
   ...pageOg(`누렁소검은소 — ${TITLE}`, DESC, "/issue"),
 };
 
-export default function IssueList() {
-  const issues = listIssues();
+// 목록은 DB(weekly_issue)에서 읽는다. 1시간마다(또는 캐시 태그 무효화 때) 다시 그린다.
+export const revalidate = 3600;
+
+export default async function IssueList() {
+  const issues = await listIssues();
   return (
     <div className="space-y-6">
       <header className="space-y-1.5">
