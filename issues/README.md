@@ -79,10 +79,26 @@ update weekly_issue set status = 'published' where slug = '2026-12-26';   -- 검
   확인 메일의 링크를 눌러야 구독이 시작된다(이중 확인). 메일은 Gmail(SMTP)로 보낸다(Resend 는 is-a.dev 같은
   무료 공용 도메인을 받지 않는다). 실제 사이트에서는 `SUPABASE_SERVICE_ROLE_KEY`, `GMAIL_USER`(보내는 주소),
   `GMAIL_APP_PASSWORD`(그 계정의 앱 비밀번호) 가 모두 있어야 폼이 보인다. Gmail 은 하루 약 500통까지 보낸다.
-- 발송은 아직 없다. 만들 때 지킬 것:
+- 발송: `collector/letter.py` 를 `.github/workflows/letter.yml` 이 매일 10:00 KST(와 토 20:00)에 돌린다.
+  - 발행일이 오늘(KST)부터 7일 안인 `published` 호만 보낸다. 발송을 늦게 켜거나 새로 구독한 사람에게 지난 호가
+    한꺼번에 가지 않는다(지난 호는 사이트 `/issue`). 그래서 **호를 표에 넣은 날부터 7일 안에** 나간다.
   - `confirmed_at is not null` 인 주소에만 보낸다. 보내기 전에 7일 지난 미확인 신청을 지운다.
+  - 한 사람에게 한 호 한 통: `letter_log` (구독자, 호) 기본키. 보내기 전에 적고 실패하면 지운다(`digest_log` 와 같다).
   - 메일마다 해지 링크 `/letter?do=stop&t=<token>` 과 `List-Unsubscribe: <https://…/api/letter?do=stop&t=<token>>`,
-    `List-Unsubscribe-Post: List-Unsubscribe=One-Click` 머리글을 단다.
-  - 제목에 `[누렁소검은소]` 를 붙이고, 본문 아래에 보낸 곳과 연락처를 적는다(정보통신망법의 광고성 정보 표기와는
-    별개로, 받는 사람이 누가 보냈는지 알 수 있게).
-  - 같은 호를 두 번 보내지 않게 `digest_log` 처럼 (구독자, 호) 기록을 남긴다.
+    `List-Unsubscribe-Post: List-Unsubscribe=One-Click` 머리글. 제목은 `[누렁소검은소] <호 제목>`, 본문 아래에
+    보낸 곳·연락처(`/privacy` 의 문의 페이지)·해지 링크.
+  - Gmail 하루 약 500통: 최근 24시간 `letter_log` 가 `LETTER_DAILY`(기본 450 — 확인 메일 몫을 남긴다)에 닿거나
+    Gmail 이 한도 오류(5.4.5·421·454)를 주면 멈추고 다음 실행이 남은 사람부터 잇는다.
+  - 시크릿이나 `letter_log` 표가 없으면 건너뛰고 0 으로 끝난다(꺼진 상태).
+  - 보낼 내용 확인: `cd collector && dotenvx run -q -- .venv/bin/python letter.py --preview [slug]`
+    (쓰지도 보내지도 않는다. 받을 사람 수도 찍는다). 테스트 `test_letter.py`, DB 점검 `supabase/letter.check.sql` 3).
+- 켜는 순서(운영):
+  1. Supabase SQL Editor 에서 `schema.sql` 의 '주간 이슈 뉴스레터: 구독' 덩어리(아직이면)와 '주간 이슈 뉴스레터: 발송 기록'
+     덩어리만 실행한다. `weekly_issue.sql` 이 먼저 적용돼 있어야 한다(참조).
+  2. `supabase/letter.check.sql` 을 파일 머리의 방법으로 돌려 RLS·기록을 확인한다(rollback 이라 남는 것이 없다).
+  3. `letter.py --preview` 로 이번 호 메일과 받을 사람 수를 본다.
+  4. GitHub 저장소 시크릿에 `GMAIL_USER`·`GMAIL_APP_PASSWORD` 를 등록한다(`DATABASE_URL` 은 이미 있다).
+     웹(Vercel)에 넣은 것과 같은 계정·앱 비밀번호다. 이 순간부터 다음 정기 실행이 보낸다.
+  5. Actions 에서 '주간 이슈 뉴스레터' 를 수동 실행하고 요약(보냄 수·최근 24시간)을 본다. 처음에는 본인 주소 하나만
+     구독해 둔 상태로 돌려 받은 메일의 해지 단추·링크를 눌러 본다.
+  - 끄려면 시크릿 둘 중 하나를 지운다(워크플로는 건너뛰고 초록불).

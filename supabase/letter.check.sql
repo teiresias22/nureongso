@@ -1,6 +1,6 @@
 -- 주간 이슈 뉴스레터 구독 표·함수 점검. begin … rollback 안에서만 돈다 — 남는 것이 없다.
 -- 실행 방법은 subscription.check.sql 과 같다(파일 이름만 letter.check.sql).
--- schema.sql 의 '주간 이슈 뉴스레터' 덩어리를 적용한 뒤에만 돈다.
+-- schema.sql 의 '주간 이슈 뉴스레터: 구독'·'발송 기록' 덩어리를 적용한 뒤에만 돈다(weekly_issue.sql 도).
 begin;
 
 -- 1) anon(공개 키)은 표를 읽지도 쓰지도, 함수를 부르지도 못한다
@@ -69,5 +69,34 @@ begin
   perform letter_request('check-other@example.com');
   assert not exists (select 1 from letter_subscriber where token = old), '7일 지난 미확인 신청이 남았다';
 end $$;
+
+-- 3) 발송 기록(letter_log): anon 은 못 읽고 못 쓴다. 같은 (구독자, 호)는 한 줄뿐이고, 해지하면 같이 지워진다
+insert into weekly_issue (slug, title, issue_date, body, status) values ('zz-check', 'check', '2000-01-01', 'x', 'draft');
+do $$
+declare t uuid; sid bigint; n int;
+begin
+  insert into letter_subscriber (email, confirmed_at) values ('check-log@example.com', now()) returning token, id into t, sid;
+  insert into letter_log (subscriber_id, slug) values (sid, 'zz-check');
+  insert into letter_log (subscriber_id, slug) values (sid, 'zz-check') on conflict do nothing;
+  assert (select count(*) from letter_log where subscriber_id = sid) = 1, '같은 호 기록이 두 줄';
+  assert letter_stop(t), '해지가 false 다';
+  assert not exists (select 1 from letter_log where subscriber_id = sid), '해지 후 발송 기록이 남았다';
+end $$;
+set local role anon;
+do $$
+declare n int;
+begin
+  begin
+    select count(*) into n from letter_log;
+    raise exception 'anon 이 letter_log 를 읽었다';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into letter_log (subscriber_id, slug) values (1, 'zz-check');
+    raise exception 'anon 이 letter_log 에 썼다';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
 
 rollback;

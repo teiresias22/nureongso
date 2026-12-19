@@ -1124,6 +1124,21 @@ revoke execute on function letter_request(text), letter_confirm(uuid), letter_st
 grant execute on function letter_request(text), letter_confirm(uuid), letter_stop(uuid)
   to service_role;
 
+-- ==== 주간 이슈 뉴스레터: 발송 기록 ====
+-- 한 구독자에게 한 호 한 통: (구독자, 호) 기본키. collector/letter.py 가 보내기 **전에** 적고(겹친 실행이 있어도
+-- 한쪽만 적힌다) 못 보내면 지운다 — digest_log 와 같은 방식. sent_at 은 Gmail 하루 한도(약 500통)를 세는 데도 쓴다.
+-- 해지(letter_stop)로 구독자 행이 지워지면 기록도 같이 지워지고, 호를 지우면 그 호의 기록도 지워진다.
+-- weekly_issue.sql 이 먼저 적용돼 있어야 한다(참조). 몇 번을 다시 돌려도 같은 결과다.
+create table if not exists letter_log (
+  subscriber_id bigint not null references letter_subscriber (id) on delete cascade,
+  slug          text not null references weekly_issue (slug) on delete cascade,
+  sent_at       timestamptz not null default now(),
+  primary key (subscriber_id, slug)
+);
+create index if not exists letter_log_sent_at_idx on letter_log (sent_at);
+alter table letter_log enable row level security;
+revoke all on letter_log from anon, authenticated;
+
 -- ==== 공약 판정 이력·근거 원문 ====
 -- 판정은 지금처럼 규칙표(judge.py DECIDE_SQL)가 하고, 판정이 바뀔 때마다 "어떤 근거 기록의 어떤 버전
 -- 때문인지" 를 남긴다. 설계: docs/superpowers/specs/2026-10-12-pledge-evidence-tracking.md
