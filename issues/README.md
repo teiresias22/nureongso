@@ -1,16 +1,21 @@
 # 주간 이슈
 
 사이트(홈 맨 위 한 줄, `/issue`, 각 호, 사이트맵)는 DB 의 `weekly_issue` 표에서 읽는다(`web/src/lib/issue.ts`, 표 정의는
-`supabase/weekly_issue.sql`). 이 폴더의 `.md` 가 그 표에 들어가는 원고다. **master 에 push 하면 `.github/workflows/issues.yml`
-이 표에 올린다 — 사이트를 다시 배포하지 않는다.** 바뀐 호만 쓰고, 쓸 때마다 `weekly_issue_revision` 에 커밋 SHA 와 함께
-그때의 내용이 한 줄 남는다(정정 이력).
+`supabase/weekly_issue.sql`). **표에 한 줄이 들어가면 그게 곧 발행이다 — 사이트를 다시 배포하지 않는다.** 올리는 길은 둘이다.
+
+- **원고 파일**(아래 '새 호 내기'): 이 폴더의 `.md` 를 master 에 push 하면 `.github/workflows/issues.yml` 이 표에 올린다.
+  그 push 에서 더하거나 고친 원고만 올린다.
+- **표에 바로**(아래 '표에 바로 올리기'): Supabase Table Editor 나 SQL 로 한 줄 넣거나 고친다.
+
+어느 쪽이든 쓸 때마다 `weekly_issue_revision` 에 그때의 내용이 한 줄 남고(정정 이력, 워크플로는 커밋 SHA 도 적는다),
+표 트리거가 사이트 캐시를 바로 비운다('바로 반영하기').
 홈 한 줄의 이름표는 발행 주가 이번 주일 때만 '이번 주 이슈'이고, 이번 주 호가 아직 안 나왔으면 '최근 이슈'로 나온다.
 
 ## 새 호 내기 · 고치기
 
 1. 이 폴더에 파일을 더하거나(새 호) 고친다(정정). 커밋해서 master 에 push 한다.
 2. Actions 의 '주간 이슈 올리기' 가 끝나면 표에 들어간 것이다. 실행 요약에 호마다 '본문 일치: 같음' 이 나와야 한다.
-3. 페이지는 최대 1시간 뒤(홈 한 줄은 최대 하루 뒤) 바뀐다. 바로 보이게 하려면 아래 '바로 반영하기'.
+3. 표 트리거가 캐시를 비우므로 다음 방문 때 바뀐다('바로 반영하기' — 토큰이 없으면 각 호·목록 최대 5분, 홈 한 줄 최대 하루).
 
 - 파일 이름이 곧 주소다: `2026-12-12.md` → `/issue/2026-12-12`. 영문 소문자·숫자·`-` 만 쓴다.
 - 맨 위 `---` 사이의 머리말을 채운다.
@@ -21,20 +26,52 @@
   - `draft: true` 면 표에는 들어가지만 사이트에는 나오지 않는다(공개 키는 발행된 호만 읽는다). 이미 나간 호를 내릴 때도 쓴다.
     초안 검토는 사이트가 아니라 원고 문서에서 한다.
 - 파일을 지워도 표의 호는 지워지지 않는다(실수로 지워도 사이트에서 사라지지 않게). 내리려면 `draft: true`.
-- 표를 SQL 편집기에서 직접 고쳐도 되지만, 그 파일을 다음에 push 하면 파일 내용으로 덮인다. 고칠 때는 파일을 고친다.
+- 표에서 직접 고친 호는 **같은 이름의 원고를 다음에 push 할 때** 파일 내용으로 덮인다(다른 원고 push 로는 안 덮인다).
+  원고가 있는 호는 원고를 고치는 편이 이력이 한곳에 남는다. 수동 실행(Run workflow)은 원고 전부를 다시 올린다.
 - 본문은 마크다운의 일부만 읽는다: `##`·`###` 제목, 문단, `- ` 목록(앞에 공백 2칸을 두면 한 단계 안쪽), `1. ` 번호 목록,
   `> ` 인용, `**굵게**`, `[글자](https://주소)` 링크. 표·그림·HTML 은 그대로 글자로 나온다.
 - 모양만 미리 확인: `cd collector && python issues.py check ../issues`
 - 쓰는 규칙(정치적 중립): 쟁점 → 확인된 사실 → 각 입장의 논리 → 아직 모르는 것 순서. 사실은 두 곳 이상에서 확인한 것만,
   한 곳에서만 확인한 내용에는 ⚠ 를 붙인다. 입장은 당사자의 말을 그대로 옮기고 평가하는 말을 쓰지 않는다.
 
+## 표에 바로 올리기
+
+Supabase 대시보드 → Table Editor → `weekly_issue` → Insert row. 원고 머리말과 같은 칸이다.
+
+| 칸 | 넣을 것 |
+|---|---|
+| `slug` | 주소 `/issue/<slug>`. 영문 소문자·숫자·`-`(예: `2026-12-26`) |
+| `title` | 제목 |
+| `issue_date` | 발행일. 최신 호는 이 날짜로 고른다 |
+| `period` · `summary` | 다루는 기간 · 한두 문장 요약(비워도 된다) |
+| `body` | 본문 마크다운(아래 '본문은 마크다운의 일부만 읽는다') |
+| `status` | `published` 면 바로 공개, `draft` 면 표에만 있고 사이트에는 안 나온다. **기본값이 `published`** 라 검토 전이면 `draft` 로 넣는다 |
+
+`created_at`·`updated_at` 은 비워 둔다(자동). SQL 로는:
+
+```sql
+insert into weekly_issue (slug, title, issue_date, period, summary, body, status)
+values ('2026-12-26', '제목', '2026-12-26', '12월 20일 ~ 12월 26일', '요약', $md$## 쟁점
+본문…
+$md$, 'draft');
+update weekly_issue set status = 'published' where slug = '2026-12-26';   -- 검토가 끝나면 공개
+```
+
+호를 내릴 때는 지우지 말고 `status = 'draft'` 로 둔다(정정 이력이 남는다). 지우면 이력도 같이 지워진다.
+
 ## 바로 반영하기
 
 읽기는 Vercel 캐시 태그 `issues` 에 묶여 있다(각 호·목록·사이트맵은 데이터 캐시, 홈은 CDN 캐시에 `Vercel-Cache-Tag`).
-워크플로가 끝난 뒤 이 태그를 무효화하면 다음 방문 때 다시 그린다.
+`weekly_issue` 가 바뀌면(워크플로든 표 직접이든) 트리거 `weekly_issue_purge` 가 pg_net 으로 Vercel API 를 불러 이 태그를
+무효화하고, 다음 방문 때 새 내용으로 다시 그린다. 사이트 주소가 아니라 `api.vercel.com` 을 부르는 이유는 사이트에 Vercel
+봇 보호(challenge)가 켜져 있어 DB 의 요청이 막히기 때문이다.
 
-- CLI: `vercel cache invalidate --tag issues` (프로젝트 nureongso, production)
-- 또는 Vercel REST API `POST /v1/edge-cache/invalidate-by-tags` 에 `{"tags": ["issues"], "target": "production"}`
+- **켜기(한 번)**: Vercel → Account Settings → Tokens 에서 팀 joon-dev 범위·만료일을 둔 토큰을 만들고, Supabase SQL 편집기에서
+  `select vault.create_secret('<토큰>', 'vercel_cache_token');` (바꿀 때는 `vault.update_secret`). 토큰은 채팅·커밋에 적지 않는다.
+- **토큰이 없으면** 트리거는 아무것도 하지 않는다. 그때 각 호·목록은 최대 5분(`revalidate = 300`), 홈 한 줄은 최대 하루,
+  사이트맵은 최대 하루 뒤 바뀐다.
+- 호출 결과 보기: `select status_code, content, created from net._http_response order by created desc limit 5;` (200 이면 됨)
+- 손으로 비우기: `vercel cache invalidate --tag issues` (프로젝트 nureongso, production)
 
 ## 뉴스레터 구독과 발송
 

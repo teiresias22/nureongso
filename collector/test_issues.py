@@ -28,3 +28,9 @@ def test_published_issues_load():
     got = issues.load(Path(__file__).parent.parent / "issues")
     assert [i.slug for i in got][:2] == ["2026-12-12", "2026-12-19"]
     assert all(i.status == "published" and i.body.strip() for i in got)
+
+
+def test_load_only_named_files():
+    folder = Path(__file__).parent.parent / "issues"
+    got = issues.load(folder, ["issues/2026-12-19.md", "issues/지운-원고.md", "issues/README.md"])
+    assert [i.slug for i in got] == ["2026-12-19"]

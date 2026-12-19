@@ -10,9 +10,9 @@ import { Markdown } from "../Markdown";
 
 type P = { params: Promise<{ slug: string }> };
 
-// 호는 DB(weekly_issue)에서 읽는다. 처음 열릴 때 그려 두고 1시간마다(또는 캐시 태그 무효화 때) 다시 그린다.
+// 호는 DB(weekly_issue)에서 읽는다. 처음 열릴 때 그려 두고 5분마다(표가 바뀌어 캐시 태그가 무효화되면 바로) 다시 그린다.
 // 빌드 때 미리 그리지 않는다 — 새 호가 배포 없이 생기므로 목록을 빌드에 묶지 않는다.
-export const revalidate = 3600;
+export const revalidate = 300; // lib/issue.ts ISSUE_REVALIDATE 와 같게(세그먼트 설정은 정적 값이어야 한다)
 export const generateStaticParams = async () => [];
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {

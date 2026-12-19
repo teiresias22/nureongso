@@ -3,7 +3,9 @@ name: 주간 이슈 올리기
 # issues/*.md(주간 이슈 원고)를 DB 의 weekly_issue 표에 올린다(collector/issues.py). 사이트는 그 표에서 읽으므로
 # 새 호·정정이 사이트 배포 없이 반영된다(페이지는 최대 1시간 뒤, 바로 보이게 하는 법은 issues/README.md).
 # 표 정의(supabase/weekly_issue.sql)도 매번 다시 적용한다 — 몇 번을 돌려도 같은 결과가 되게 써 두었다.
-# 바뀐 호만 실제로 쓰고, 쓸 때마다 weekly_issue_revision 에 커밋 SHA 와 함께 한 줄이 남는다.
+# push 에서 바뀐 원고만 올린다 — 표에 직접 넣거나 고친 호는 그 원고가 push 될 때만 덮인다(issues/README.md).
+# 수동 실행(workflow_dispatch)은 원고 전부를 올린다(내용이 다른 호만 실제로 쓴다).
+# 쓸 때마다 weekly_issue_revision 에 커밋 SHA 와 함께 한 줄이 남고, 표 트리거가 사이트 캐시를 비운다.
 on:
   push:
     branches: [master]
@@ -24,6 +26,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # 바뀐 원고를 고르려고 push 전 커밋까지 받는다
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -49,24 +53,43 @@ jobs:
               c.execute(sql)
           PY
 
+      - name: 올릴 원고 고르기
+        id: pick
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # 수동 실행이거나 push 전 커밋을 모르면(새 브랜치·강제 push) 전부. 아니면 이번 push 에서 더하거나 고친 원고만.
+          if [ "$GITHUB_EVENT_NAME" != push ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            files=$(ls issues/*.md | grep -v '/README.md$' || true)
+          else
+            files=$(git diff --name-only --diff-filter=AM "$BEFORE" "$GITHUB_SHA" -- 'issues/*.md' | grep -v '/README.md$' || true)
+          fi
+          echo "$files"
+          { echo "files<<EOF"; echo "$files"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+
       - name: 원고 올리기
+        if: steps.pick.outputs.files != ''
         working-directory: collector
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ISSUE_SOURCE: ${{ github.sha }}
-        run: python issues.py sync ../issues
+          FILES: ${{ steps.pick.outputs.files }}
+        run: python issues.py sync ../issues $FILES
 
-      # 표에 들어간 본문이 원고와 글자 하나까지 같은지 md5 로 맞춰 본다. 다르면 실패한다.
+      # 이번에 올린 원고는 표의 본문과 글자 하나까지 같은지 md5 로 맞춰 본다. 다르면 실패한다.
+      # 올리지 않은 호는 상태만 적는다 — 표에서 직접 고쳐 원고와 다를 수 있다('표에서 고침').
       - name: 결과 요약
         working-directory: collector
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          FILES: ${{ steps.pick.outputs.files }}
         run: |
           python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import hashlib, os, sys, psycopg
           from pathlib import Path
           import issues
           local = {i.slug: i for i in issues.load(Path("../issues"))}
+          pushed = {Path(f).stem for f in os.environ.get("FILES", "").split()}
           bad = 0
           print("| 호 | 상태 | 제목 | 본문 일치 | 이력 |\n|---|---|---|---|---|")
           with psycopg.connect(os.environ["DATABASE_URL"]) as c, c.cursor() as cur:
@@ -77,7 +100,11 @@ jobs:
                   i = local.get(slug)
                   same = bool(i) and (title, date, period, summary, status) == (i.title, i.date, i.period, i.summary, i.status) \
                       and md5 == hashlib.md5(i.body.encode("utf-8")).hexdigest()
-                  bad += bool(i) and not same
-                  print(f"| {slug} | {status} | {title} | {'같음' if same else ('원고 없음' if not i else '다름')} | {revs} |")
+                  if slug in pushed:
+                      bad += not same
+                      what = "같음" if same else "다름"
+                  else:
+                      what = "원고 없음(표에만)" if not i else ("같음" if same else "표에서 고침")
+                  print(f"| {slug} | {status} | {title} | {what} | {revs} |")
           sys.exit(1 if bad else 0)
           PY

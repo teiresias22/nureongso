@@ -70,7 +70,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // 주간 이슈는 원본이 여기 있는 고유 콘텐츠다. 사이트맵에 없으면 내부 링크로만 발견돼
   // 색인이 늦어진다. 발행된 호만 나온다. 못 읽으면 이번 사이트맵에서만 뺀다.
-  const issues = await listIssues().catch(() => []);
+  const issues = await listIssues({ daily: true }).catch(() => []);
 
   return [
     // 데이터가 매일 바뀌는 쪽만 lastModified 를 오늘로 둔다. 소개·판정 기준·개인정보처리방침은

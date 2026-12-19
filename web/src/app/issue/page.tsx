@@ -15,8 +15,8 @@ export const metadata = {
   ...pageOg(`누렁소검은소 — ${TITLE}`, DESC, "/issue"),
 };
 
-// 목록은 DB(weekly_issue)에서 읽는다. 1시간마다(또는 캐시 태그 무효화 때) 다시 그린다.
-export const revalidate = 3600;
+// 목록은 DB(weekly_issue)에서 읽는다. 5분마다(표가 바뀌어 캐시 태그가 무효화되면 바로) 다시 그린다.
+export const revalidate = 300; // lib/issue.ts ISSUE_REVALIDATE 와 같게(세그먼트 설정은 정적 값이어야 한다)
 
 export default async function IssueList() {
   const issues = await listIssues();

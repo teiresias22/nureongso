@@ -6,16 +6,22 @@ import { isSlug, parseBody, type Block, type Meta } from "./issue-md";
  *  원고는 저장소의 issues/*.md 이고, master 에 push 하면 issues.yml 워크플로가 표에 올린다 —
  *  사이트를 다시 배포하지 않아도 새 호·정정이 나온다(쓰는 법은 issues/README.md).
  *
- *  읽기는 데이터 캐시에 1시간 머문다. 바로 보이게 하려면 Vercel 캐시 태그 ISSUE_TAG 를 무효화한다
+ *  읽기는 데이터 캐시에 5분 머문다. 표가 바뀌면 DB 트리거가 Vercel 캐시 태그 ISSUE_TAG 를 바로 무효화한다
  *  (issues/README.md '바로 반영하기'). 공개 키라 발행된 호(status = 'published')만 보인다(RLS). */
 export const ISSUE_TAG = "issues";
 
-const issueDb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-  auth: { persistSession: false },
-  global: {
-    fetch: (input, init) => fetch(input, { ...init, next: { revalidate: 3600, tags: [ISSUE_TAG] } }),
-  },
-});
+/** 데이터 캐시 시간(초)별 클라이언트. 페이지의 다시 그리기 주기는 그 안의 가장 짧은 fetch 를 따르므로,
+ *  무거운 사이트맵(하루)이 이슈 쪽(5분)에 끌려 자주 다시 만들어지지 않게 나눈다. */
+const client = (revalidate: number) =>
+  createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false },
+    global: {
+      fetch: (input, init) => fetch(input, { ...init, next: { revalidate, tags: [ISSUE_TAG] } }),
+    },
+  });
+export const ISSUE_REVALIDATE = 300;
+const issueDb = client(ISSUE_REVALIDATE);
+const dailyDb = client(86400);
 
 export type IssueMeta = Meta & { slug: string };
 export type Issue = IssueMeta & { blocks: Block[] };
@@ -27,9 +33,10 @@ const meta = (r: Row): IssueMeta => ({
   slug: r.slug, title: r.title, date: r.issue_date, period: r.period, summary: r.summary, draft: false,
 });
 
-/** 최신 호부터. 날짜가 같으면 주소 역순. 읽기에 실패하면 던진다 — 빈 목록을 캐시해 두지 않게. */
-export async function listIssues(): Promise<IssueMeta[]> {
-  const { data, error } = await issueDb
+/** 최신 호부터. 날짜가 같으면 주소 역순. 읽기에 실패하면 던진다 — 빈 목록을 캐시해 두지 않게.
+ *  daily: 하루 캐시로 읽는다(사이트맵). */
+export async function listIssues({ daily = false } = {}): Promise<IssueMeta[]> {
+  const { data, error } = await (daily ? dailyDb : issueDb)
     .from("weekly_issue")
     .select(META_COLS)
     .eq("status", "published")
