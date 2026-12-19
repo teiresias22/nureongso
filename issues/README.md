@@ -90,8 +90,10 @@ update weekly_issue set status = 'published' where slug = '2026-12-26';   -- 검
   - Gmail 하루 약 500통: 최근 24시간 `letter_log` 가 `LETTER_DAILY`(기본 450 — 확인 메일 몫을 남긴다)에 닿거나
     Gmail 이 한도 오류(5.4.5·421·454)를 주면 멈추고 다음 실행이 남은 사람부터 잇는다.
   - 시크릿이나 `letter_log` 표가 없으면 건너뛰고 0 으로 끝난다(꺼진 상태).
-  - 보낼 내용 확인: `cd collector && dotenvx run -q -- .venv/bin/python letter.py --preview [slug]`
-    (쓰지도 보내지도 않는다. 받을 사람 수도 찍는다). 테스트 `test_letter.py`, DB 점검 `supabase/letter.check.sql` 3).
+  - 메일은 HTML 과 글 두 벌(multipart/alternative)이고 내용은 같다. HTML 양식은 `collector/letter_html.py` — 원고를
+    `issue-md.ts` 와 같은 규칙으로 읽어 고정된 양식에 넣을 뿐 문장을 새로 만들지 않는다(사이트 글과 똑같다).
+  - 보낼 내용 확인: `cd collector && dotenvx run -q -- .venv/bin/python letter.py --preview [slug] [--html 파일]`
+    (쓰지도 보내지도 않는다. 받을 사람 수도 찍는다. `--html` 은 HTML 본문을 파일로 써서 브라우저로 본다). 테스트 `test_letter.py`, DB 점검 `supabase/letter.check.sql` 3).
 - 켜는 순서(운영):
   1. Supabase SQL Editor 에서 `schema.sql` 의 '주간 이슈 뉴스레터: 구독' 덩어리(아직이면)와 '주간 이슈 뉴스레터: 발송 기록'
      덩어리만 실행한다. `weekly_issue.sql` 이 먼저 적용돼 있어야 한다(참조).

@@ -42,7 +42,7 @@ def test_plain():
 
 
 def test_render():
-    subject, text = letter.render(ISSUE, "11111111-2222-3333-4444-555555555555")
+    subject, text, _ = letter.render(ISSUE, "11111111-2222-3333-4444-555555555555")
     assert subject == "[누렁소검은소] 탄핵 이후 멈춘 국회: 국민의힘 의사일정 보이콧과 장외투쟁"
     assert "다루는 기간: 12월 13일 ~ 12월 19일" in text
     assert "사이트에서 읽기: https://nureongso.joon.is-a.dev/issue/2026-12-19" in text
@@ -51,7 +51,7 @@ def test_render():
     assert "연락: https://joon.is-a.dev/contact?app=nureongso" in tail
     assert tail.endswith("구독 해지: https://nureongso.joon.is-a.dev/letter?do=stop&t=11111111-2222-3333-4444-555555555555")
     # 기간·요약이 비어도 빈 줄만 남지 않는다
-    _, t2 = letter.render({**ISSUE, "period": "", "summary": ""}, "T")
+    _, t2, _ = letter.render({**ISSUE, "period": "", "summary": ""}, "T")
     assert t2.startswith(ISSUE["title"] + "\n\n사이트에서 읽기")
 
 
@@ -63,7 +63,36 @@ def test_message_headers():
     assert m["Subject"].startswith("[누렁소검은소]")
     assert "sender@gmail.com" in m["From"] and m["To"] == "reader@example.com"
     assert m["Message-ID"].endswith("@gmail.com>")
-    assert "구독 해지:" in m.get_content()
+    assert m.get_content_type() == "multipart/alternative"
+    text, html = (part.get_content() for part in m.iter_parts())
+    assert "구독 해지:" in text
+    assert html.lstrip().startswith("<!DOCTYPE html>")
+
+
+def test_html():
+    import letter_html
+    tok = "11111111-2222-3333-4444-555555555555"
+    _, _, html = letter.render({**ISSUE, "title": "<script>x</script> & 국회"}, tok)
+    # 원고 글자는 이스케이프한다
+    assert "<script>x" not in html and "&lt;script&gt;x&lt;/script&gt; &amp; 국회" in html
+    assert "<h2 " in html and "먼저 알아두기: 국회는 어떻게 멈추고, 어떻게 움직이나</h2>" in html
+    assert "장관 임명과 보이콧 결정</h3>" in html
+    assert '<a href="https://nureongso.joon.is-a.dev/issue/2026-12-12"' in html
+    assert "<strong" in html and "**" not in html
+    assert "사이트에서 읽기" in html and 'href="https://nureongso.joon.is-a.dev/issue/2026-12-19"' in html
+    assert f'href="https://nureongso.joon.is-a.dev/letter?do=stop&amp;t={tok}"' in html
+    assert "보낸 곳:" in html and "https://joon.is-a.dev/contact?app=nureongso" in html
+    # 목록: issue-md.ts 와 같이 공백 2칸이 한 단계, 번호 목록은 ol
+    b = letter_html.parse("- 가\n  - 나\n- 다\n\n1. 하나\n2. 둘\n\n> 인용 **굵게**\n\n**소제목**\n문단 [링크](javascript:alert(1))")
+    assert b[0] == ("list", False, [["가", [("list", False, [["나", []]])]], ["다", []]])
+    assert b[1] == ("list", True, [["하나", []], ["둘", []]])
+    assert b[2] == ("quote", "인용 **굵게**")
+    assert b[3] == ("p", "**소제목** 문단 [링크](javascript:alert(1))")
+    # http(s) 아닌 링크는 링크가 되지 않는다
+    assert "<a" not in letter_html.inline("[링크](javascript:alert(1))")
+    # ⚠ (한 곳에서만 확인)는 경고 색으로. 그림 글자 변형(U+FE0F)도 같다
+    w = letter_html.inline("관측이 있으나 ⚠ 한 매체의 익명 관측입니다. **⚠️ 굵게**")
+    assert w.count('color:#d9480f') == 2 and "\ufe0f" not in w
 
 
 def test_due_since():

@@ -16,6 +16,7 @@ letter_subscriber 에게 Gmail(SMTP)로 보낸다. 구독 신청·확인·해지
     python letter.py                      # 보낼 호를 보낸다
     python letter.py --preview            # 다음에 보낼 메일을 찍기만 한다(쓰지도 보내지도 않는다)
     python letter.py --preview 2026-12-19 # 그 호의 메일을 찍는다
+    python letter.py --preview --html /tmp/letter.html  # HTML 본문을 파일로 써서 브라우저로 본다
 
 환경변수: DATABASE_URL, GMAIL_USER, GMAIL_APP_PASSWORD (--preview 는 DATABASE_URL 만)
          LETTER_DAILY (선택, 24시간에 보낼 최대 통수, 기본 450)
@@ -34,6 +35,8 @@ from email.utils import formataddr, make_msgid
 from zoneinfo import ZoneInfo
 
 import psycopg
+
+from letter_html import render_html
 
 KST = ZoneInfo("Asia/Seoul")
 SITE = "https://nureongso.joon.is-a.dev"
@@ -75,8 +78,9 @@ def stop_post(token: str) -> str:
     return f"{SITE}/api/letter?do=stop&t={token}"
 
 
-def render(issue: dict, token: str) -> tuple[str, str]:
-    """(제목, 본문). issue 는 slug·title·issue_date·period·summary·body."""
+def render(issue: dict, token: str) -> tuple[str, str, str]:
+    """(제목, 글 본문, HTML 본문). issue 는 slug·title·issue_date·period·summary·body.
+    메일 앱은 HTML 을 보여 주고, HTML 을 못 읽거나 끈 곳은 글 본문을 보여 준다. 둘의 내용은 같다."""
     url = f"{SITE}/issue/{issue['slug']}"
     subject = f"[{NAME}] {issue['title']}"
     head = [issue["title"]]
@@ -97,10 +101,10 @@ def render(issue: dict, token: str) -> tuple[str, str]:
             f"구독 해지: {stop_page(token)}",
         ]),
     ])
-    return subject, text
+    return subject, text, render_html(issue, url, SITE, NAME, CONTACT, stop_page(token))
 
 
-def message(sender: str, to: str, subject: str, text: str, token: str) -> EmailMessage:
+def message(sender: str, to: str, subject: str, text: str, html: str, token: str) -> EmailMessage:
     m = EmailMessage()
     m["From"] = formataddr((NAME, sender))
     m["To"] = to
@@ -109,6 +113,7 @@ def message(sender: str, to: str, subject: str, text: str, token: str) -> EmailM
     m["List-Unsubscribe"] = f"<{stop_post(token)}>"
     m["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     m.set_content(text)
+    m.add_alternative(html, subtype="html")
     return m
 
 
@@ -174,7 +179,7 @@ order by s.id
 """
 
 
-def preview(dsn: str, slug: str | None) -> None:
+def preview(dsn: str, slug: str | None, html_out: str | None = None) -> None:
     today = datetime.now(KST).date()
     with psycopg.connect(dsn) as conn, conn.cursor() as cur:
         if slug:
@@ -195,7 +200,11 @@ def preview(dsn: str, slug: str | None) -> None:
                 print(f"[{issue['slug']}] 받을 사람 {n}명")
             else:
                 print(f"[{issue['slug']}] letter_log 표 없음(schema.sql '발송 기록' 적용 전)")
-            subject, text = render(issue, "TOKEN")
+            subject, text, html = render(issue, "TOKEN")
+            if html_out:
+                with open(html_out, "w", encoding="utf-8") as f:
+                    f.write(html)
+                print(f"HTML 본문 → {html_out} (브라우저로 열어 본다)")
             print(f"Subject: {subject}\nList-Unsubscribe: <{stop_post('TOKEN')}>\n"
                   f"List-Unsubscribe-Post: List-Unsubscribe=One-Click\n\n{text}\n")
 
@@ -204,12 +213,13 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--preview", nargs="?", const="", metavar="slug",
                    help="보낼 메일을 찍기만 한다(slug 를 주면 그 호)")
+    p.add_argument("--html", metavar="파일", help="--preview 와 함께: HTML 본문을 이 파일로 쓴다(마지막 호)")
     a = p.parse_args()
     dsn = os.environ.get("DATABASE_URL")
     if a.preview is not None:
         if not dsn:
             sys.exit("DATABASE_URL 이 없습니다. .env 를 확인하세요.")
-        preview(dsn, a.preview or None)
+        preview(dsn, a.preview or None, a.html)
         return
 
     user, password = os.environ.get("GMAIL_USER"), os.environ.get("GMAIL_APP_PASSWORD")
