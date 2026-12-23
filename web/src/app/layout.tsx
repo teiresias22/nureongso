@@ -132,7 +132,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               "@context": "https://schema.org",
               "@type": "WebSite",
               name: "누렁소검은소",
-              alternateName: "선출직 공약·의정활동 기록",
+              // 띄어 쓴 이름으로도 찾는다(Search Console 에서 가장 많이 노출된 검색어가 '누렁소 검은소').
+              alternateName: ["누렁소 검은소", "nureongso", "선출직 공약·의정활동 기록"],
               url: SITE,
               inLanguage: "ko",
               // 누가 이 기록을 내는지. 정치 기록이라 출처 주체가 구조화돼 있어야 인용이 붙는다.

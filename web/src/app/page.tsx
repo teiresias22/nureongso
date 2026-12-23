@@ -143,8 +143,21 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
 
   return (
     <div className="space-y-5">
-      {/* 화면에는 머리글의 로고·이름이 제목 노릇을 한다. 화면 낭독기와 검색엔진용 제목만 둔다. */}
-      <h1 className="sr-only">누렁소검은소 — 선출직 공약·의정활동 목록</h1>
+      {/* 조건 없는 첫 화면에는 무엇을 하는 곳인지 글로 적는다. 카드 목록만 있어서 구글이 읽고도 색인하지
+          않았다(2026-12 Search Console '크롤링됨 - 현재 색인이 생성되지 않음'). 찾는 중인 화면에서는
+          목록을 밀어내지 않게 화면 낭독기용 제목만 둔다. */}
+      {!office && !q && !party && !elect && !askedPage ? (
+        <header>
+          <h1 className="break-keep text-xl font-bold">국회의원·단체장·교육감 공약과 의정활동 기록</h1>
+          <p className="mt-1 text-sm leading-6 text-muted">
+            누렁소검은소는 선출직이 무슨 공약을 했고 얼마나 지켰는지를 발의·표결·출석·재산 같은 공개 기록과
+            나란히 보여 줍니다. <Link href="/my" className="underline underline-offset-2">내 지역 대표</Link>를
+            찾거나 <Link href="/rules" className="underline underline-offset-2">판정 기준</Link>을 볼 수 있습니다.
+          </p>
+        </header>
+      ) : (
+        <h1 className="sr-only">누렁소검은소 — 선출직 공약·의정활동 목록</h1>
+      )}
       {/* 주간 이슈 한 줄. 첫 화면(검색어·쪽 없음)에만 둔다 — 목록을 찾는 사람에게는 걸리적거린다. */}
       {!q && !party && !elect && !askedPage && <WeeklyIssue />}
       {/* 탭. 정렬은 탭마다 다르므로 탭을 옮길 때 sort 를 버린다. 검색어는 남긴다. */}

@@ -103,7 +103,7 @@ export default async function MyPage({
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="text-xl font-bold">{sd ? `${wiw ? `${sd} ${wiw}` : sd} 대표` : TITLE}</h1>
+        <h1 className="text-xl font-bold">{sd ? `${wiw ? `${sd} ${wiw}` : sd} 국회의원·단체장·교육감` : TITLE}</h1>
         <p className="mt-1 text-sm text-muted">
           선거공보에는 다음 임기에 뭘 하겠다는 말만 있습니다. 지난 임기에 무엇을 했는지, 출석·재산·겸직
           같은 공개 기록과 함께 봅니다.
@@ -182,7 +182,47 @@ export default async function MyPage({
           )}
         </>
       )}
+
+      <AreaLinks regions={regions} sd={sd} wiw={wiw} />
     </div>
+  );
+}
+
+/** 지역 화면으로 가는 보통 링크. 위의 고르기는 폼이라 크롤러가 따라가지 못해, 지역 화면 200여 쪽이
+ *  사이트맵에만 있고 가리키는 쪽이 하나도 없었다(2026-12 Search Console: '참조 페이지 없음', 크롤링 0회).
+ *  지역을 고르기 전에는 전국을, 고른 뒤에는 그 시도의 시군구만 보인다. */
+function AreaLinks({ regions, sd, wiw }: { regions: Record<string, string[]>; sd: string; wiw: string }) {
+  const shown = Object.entries(regions).filter(([name]) => !sd || name === sd);
+  return (
+    <nav aria-label="지역별로 보기" className="space-y-3 border-t border-line pt-5">
+      <h2 className="text-sm font-semibold">{sd ? `${sd} 시·군·구` : "지역별로 보기"}</h2>
+      {shown.map(([name, wiws]) => (
+        <div key={name} className="flex flex-wrap items-baseline gap-x-3 text-sm">
+          <Link
+            href={myPath(name)}
+            aria-current={name === sd && !wiw ? "page" : undefined}
+            className="py-1.5 font-medium underline-offset-2 hover:underline"
+          >
+            {sd ? `${name} 전체` : name}
+          </Link>
+          {wiws.map((w) => (
+            <Link
+              key={w}
+              href={myPath(name, w)}
+              aria-current={name === sd && w === wiw ? "page" : undefined}
+              className="py-1.5 text-muted underline-offset-2 hover:text-foreground hover:underline aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+            >
+              {w}
+            </Link>
+          ))}
+        </div>
+      ))}
+      {sd && (
+        <Link href="/my" className="inline-block py-1.5 text-sm text-muted underline underline-offset-2 hover:text-foreground">
+          다른 시·도 보기
+        </Link>
+      )}
+    </nav>
   );
 }
 
