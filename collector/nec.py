@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
 
 import httpx
@@ -69,6 +70,9 @@ OFFICE_CODE = {name: code for code, (name, _) in SG_TYPES.items()}
 OFFICE_GROUP = {"국회의원비례대표": "국회의원", "시도의원비례대표": "시도의원",
                 "구시군의원비례대표": "구시군의원"}
 PROPORTIONAL = {"7", "8", "9"}
+# 시도의원비례대표는 전국 지방선거에서만 뽑는다(2006~2026 실측, 재보궐에는 없다).
+# 이 코드가 있는 선거일 = 단체장·교육감 전원의 임기가 새로 시작하는 선거.
+TERM_CODE = "8"
 
 
 def office_of(code: str) -> str:
@@ -149,10 +153,19 @@ def ingest_elections(cur) -> int:
 
 def elections_for(cur, office: str) -> list[str]:
     code = OFFICE_CODE[office]
-    cur.execute(
-        "select sg_id from election where sg_typecode = %s order by sg_id desc", (code,)
-    )
-    return [r[0] for r in cur.fetchall()]
+    cur.execute("select sg_id from election where sg_typecode = %s", (code,))
+    return held([r[0] for r in cur.fetchall()])
+
+
+def held(sg_ids: list[str], today: str | None = None) -> list[str]:
+    """이미 치른 선거만, 최근 것부터. sg_id 는 투표일(YYYYMMDD)이다.
+
+    선관위는 재보궐을 몇 달 앞서 목록에 올린다. 2026-12-08 에 2027-04-07 구시군의장
+    재보궐이 들어오자 '최근 선거' 가 당선인 0명인 그 선거가 됐고, 현직 227명이 전부
+    내려갔다. 투표 당일도 아직 당선인이 없으니 뺀다.
+    """
+    today = today or datetime.now(timezone(timedelta(hours=9))).strftime("%Y%m%d")
+    return sorted((s for s in sg_ids if s < today), reverse=True)
 
 
 # --------------------------------------------------------------------------- 당선인
@@ -203,9 +216,11 @@ def ingest_winners(cur, office: str, latest_only: bool = False) -> int:
         total += len(cands)
         print(f"  {office} {sg_id}: {len(cands)}명", file=sys.stderr)
     sync_office(cur)
-    n = sync_incumbent(cur)
-    if n:
-        print(f"  임기 끝난 {n}명 현직 해제", file=sys.stderr)
+    up, down = sync_incumbent(cur)
+    if up:
+        print(f"  현직인데 빠져 있던 {up}명 현직 표시", file=sys.stderr)
+    if down:
+        print(f"  임기 끝난 {down}명 현직 해제", file=sys.stderr)
     return total
 
 
@@ -373,34 +388,64 @@ def sync_office(cur) -> None:
     """)
 
 
-def sync_incumbent(cur) -> int:
-    """임기가 끝난 사람의 현직 표시를 내린다.
+def incumbents(wins: list[tuple], terms: set[str]) -> set[str]:
+    """당선 기록에서 지금 현직인 member_code 만 고른다.
 
-    register_members 의 is_incumbent 는 올리기만 하고 내리지 않는다 (한 사람이 여러
-    선거에 걸쳐 있어서, 한 선거만 보고 내리면 멀쩡한 현직이 내려간다). 그래서 새
-    선거가 들어오면 지난 임기 단체장이 현직으로 남는다 — 2022년 구청장 55명이 2026년
-    당선자 227명과 함께 현직으로 떠 있었다.
+    wins 는 (sg_id, office, sd_name, district, member_code), terms 는 전국 지방선거 sg_id.
 
-    판단 기준은 '그 직위의 가장 최근 선거에서 당선됐는가' 하나다. 재보궐도 election
-    테이블에 있으므로 자동으로 최신이 된다.
+    직위마다 '당선인이 들어온 마지막 전국 지방선거' 부터 보고, 그 안에서 지역(시도+시군구)별
+    가장 최근 당선자를 현직으로 본다. 재보궐은 치른 지역만 바뀌고 나머지는 그대로 남는다.
+    - 지역별 최근만 보면 안 된다. 시도 이름이 바뀌어(강원도 → 강원특별자치도, 군위군은 경북 →
+      대구) 지난 임기 당선자가 옛 이름으로 되살아난다.
+    - 시도까지 봐야 한다. '남구' 구청장은 여럿이다.
+    - 당선인이 없는 선거는 기준이 되지 못한다. 아직 안 치렀거나 집계 전이다.
+    """
+    start: dict[str, str] = {}
+    for sg_id, office, *_ in wins:
+        if sg_id in terms:
+            start[office] = max(sg_id, start.get(office, ""))
+    seats: dict[tuple, tuple[str, set[str]]] = {}
+    for sg_id, office, sd, district, code in wins:
+        if sg_id < start.get(office, ""):
+            continue
+        seat = (office, sd, district)
+        last, codes = seats.get(seat, ("", set()))
+        if sg_id > last:
+            seats[seat] = (sg_id, {code})
+        elif sg_id == last:
+            codes.add(code)
+    return {c for _, codes in seats.values() for c in codes}
+
+
+def sync_incumbent(cur) -> tuple[int, int]:
+    """현직 표시를 incumbents() 에 맞춘다. (올린 수, 내린 수).
+
+    register_members 는 올리기만 하고 내리지 않는다 (한 사람이 여러 선거에 걸쳐 있어서,
+    한 선거만 보고 내리면 멀쩡한 현직이 내려간다). 그래서 새 선거가 들어오면 지난 임기
+    단체장이 현직으로 남는다 — 2022년 구청장 55명이 2026년 당선자 227명과 함께 현직으로
+    떠 있었다. 올리기도 여기서 한다. 재보궐 뒤에는 최근 선거만 다시 받아서, 잘못 내려간
+    나머지 지역을 되살릴 데가 없다.
 
     국회의원은 건드리지 않는다. 열린국회정보 현역 API 가 사퇴·제명까지 반영해서 훨씬
     정확하고, 비례대표는 candidacy 에 아예 없어서 여기 기준으로는 전원 탈락한다.
+    당선 기록이 하나도 없는 직위도 판단할 근거가 없으므로 그대로 둔다.
     """
-    cur.execute("""
-        with newest as (
-          select office, max(sg_id) as sg_id from election
-          where office <> '기타' group by office
-        )
-        update member m set is_incumbent = false
-        from newest n
-        where m.is_incumbent and m.office = n.office and m.office <> '국회의원'
-          and not exists (
-            select 1 from candidacy c
-            where c.member_code = m.code and c.election_id = n.sg_id and c.elected
-          )
-    """)
-    return cur.rowcount
+    cur.execute("select sg_id from election where sg_typecode = %s", (TERM_CODE,))
+    terms = {r[0] for r in cur.fetchall()}
+    cur.execute(
+        "select election_id, office, sd_name, district, member_code from candidacy"
+        " where elected and member_code is not null and office <> '국회의원'"
+    )
+    wins = cur.fetchall()
+    # 값이 바뀌는 사람만 쓴다 (Disk IO).
+    cur.execute(
+        "update member set is_incumbent = not is_incumbent"
+        " where office = any(%s) and is_incumbent <> (code = any(%s))"
+        " returning is_incumbent",
+        (sorted({w[1] for w in wins}), sorted(incumbents(wins, terms))),
+    )
+    flags = [r[0] for r in cur.fetchall()]
+    return sum(flags), len(flags) - sum(flags)
 
 
 def register_members(cur, sg_id: str, code: str, current: bool = True) -> None:

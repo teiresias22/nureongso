@@ -55,6 +55,43 @@ def test_office_grouping():
     assert nec.office_of("3") == "시도지사"
 
 
+TERMS = {"20220601", "20260603"}
+# 실측 당선 기록을 줄인 것. 강원도는 2023년에 강원특별자치도가 됐다.
+WINS = [
+    ("20220601", "구시군의장", "강원도", "강릉시", "강릉-2022"),
+    ("20220601", "구시군의장", "부산광역시", "남구", "부산남구-2022"),
+    ("20260603", "구시군의장", "강원특별자치도", "강릉시", "강릉-2026"),
+    ("20260603", "구시군의장", "부산광역시", "남구", "부산남구-2026"),
+    ("20260603", "구시군의장", "울산광역시", "남구", "울산남구-2026"),
+    ("20260603", "시도지사", "부산광역시", "부산광역시", "부산시장-2026"),
+]
+NOW_2026 = {"강릉-2026", "부산남구-2026", "울산남구-2026", "부산시장-2026"}
+
+
+def test_future_election():
+    """2027-04-07 재보궐이 목록에 먼저 올라와 구시군의장 현직 227명이 전부 내려갔었다."""
+    ids = ["20220601", "20270407", "20260603"]
+    assert nec.held(ids, "20261208") == ["20260603", "20220601"]
+    assert nec.held(ids, "20270407")[0] == "20260603", "투표 당일은 아직 당선인이 없다"
+    assert nec.held(ids, "20270408")[0] == "20270407"
+    # 다음 전국 지방선거가 목록에만 있고 당선인이 없을 때도 지금 현직이 남는다
+    assert nec.incumbents(WINS, TERMS | {"20300605"}) == NOW_2026
+
+
+def test_partial_by_election():
+    """재보궐은 치른 지역만 바뀐다. 이름이 같은 다른 시도의 '남구' 도 그대로다."""
+    wins = WINS + [("20270407", "구시군의장", "부산광역시", "남구", "부산남구-2027")]
+    assert nec.incumbents(wins, TERMS) == NOW_2026 - {"부산남구-2026"} | {"부산남구-2027"}
+
+
+def test_new_term():
+    """전국 지방선거면 전원 새 임기다. 이름이 바뀐 시도의 지난 당선자도 남지 않는다."""
+    assert nec.incumbents(WINS, TERMS) == NOW_2026
+    # 구시군의장 당선인만 먼저 들어온 상태. 시도지사는 아직 지난 임기가 현직이다.
+    wins = WINS + [("20300605", "구시군의장", "부산광역시", "남구", "부산남구-2030")]
+    assert nec.incumbents(wins, TERMS | {"20300605"}) == {"부산남구-2030", "부산시장-2026"}
+
+
 def test_live():
     """키가 있을 때만. 선거 목록과 최신 시도지사 당선인을 실제로 받아본다."""
     els = nec.fetch("sg_code")
@@ -63,7 +100,7 @@ def test_live():
 
     gov = [e for e in els if e["sgTypecode"] == "3"]
     assert gov, "시도지사 선거가 목록에 없다"
-    latest = max(gov, key=lambda e: e["sgId"])["sgId"]
+    latest = nec.held([e["sgId"] for e in gov])[0]
 
     ws = nec.fetch("winner", sgId=latest, sgTypecode="3")
     assert len(ws) >= 15, f"시도지사 당선인이 {len(ws)}명 (17 예상)"
@@ -81,6 +118,9 @@ if __name__ == "__main__":
     test_code_table()
     test_birth_normalisation()
     test_office_grouping()
+    test_future_election()
+    test_partial_by_election()
+    test_new_term()
     test_endpoint_paths_exist()
     if not os.getenv("DATA_GO_KR_KEY"):
         raise SystemExit("경로·코드표 검증 통과. DATA_GO_KR_KEY 를 넣으면 실제 응답까지 검증합니다.")
