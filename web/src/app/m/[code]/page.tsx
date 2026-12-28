@@ -9,7 +9,7 @@ import {
   type AssetReport, type Attendance, type Bill, type Candidacy, type Member, type MemberStats, type OfficeTerm,
   type BidNotice, type Cosponsor, type Ordinance, type PartyLine, type PledgeOverlap, type Rival, type RivalPledge, type Research, type Sidejob, type Study, type Trip,
 } from "@/lib/db";
-import { kstYear, ldJson, pageOg, SITE } from "@/lib/site";
+import { INDEX_ROBOTS, kstYear, ldJson, pageOg, SITE } from "@/lib/site";
 import { changeMarks, daysAgo, pledgeHasDetail, reviewCount } from "@/lib/timeline";
 import { CompareButton, ShareButton } from "./actions";
 import { Columns, StackBar, Strip, type Part } from "./charts";
@@ -193,6 +193,8 @@ export async function generateMetadata(
     // 법안 목록 필터·페이지가 쿼리로 붙는다. canonical 이 없으면
     // ?rep=passed&repPage=3 같은 조합이 전부 따로 색인된다.
     alternates: { canonical: `/m/${code}` },
+    // 의원 쪽은 색인 유지 대상이다(루트 layout 기본값 noindex 를 덮는다, lib/site.ts).
+    robots: INDEX_ROBOTS,
     // 이미지는 이 경로의 opengraph-image(의원 카드)가 채운다.
     ...pageOg(title, description, `/m/${code}`, { type: "profile", image: false }),
   };

@@ -10,6 +10,23 @@ export const SITE =
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
     : "http://localhost:3000");
 
+/** 색인 범위(2026-12-28 결정): 홈·주간 이슈·의원 쪽만 검색에 낸다.
+ *  법안·공약 등 얇은 쪽이 수만 개라 사이트 전체가 '옮겨 온 얇은 쪽이 많은 곳'으로
+ *  읽혀 홈까지 크롤링만 되고 색인이 안 됐다. 나머지는 일단 noindex 로 빼고,
+ *  follow 는 열어 의원·홈 링크는 계속 따라가게 한다. 루트 layout 기본값이
+ *  NOINDEX_ROBOTS 이고, 유지 대상 쪽만 INDEX_ROBOTS 로 덮는다. */
+export const INDEX_ROBOTS = {
+  index: true,
+  follow: true,
+  // 검색결과에 본문 미리보기를 길게 허용한다. 이 사이트의 값어치는 본문 수치에 있다.
+  googleBot: { index: true, follow: true, "max-snippet": -1, "max-image-preview": "large" as const },
+};
+export const NOINDEX_ROBOTS = {
+  index: false,
+  follow: true,
+  googleBot: { index: false, follow: true },
+};
+
 export const REPO = "https://github.com/teiresias22/nureongso";
 /** 오류 제보는 이슈 양식(.github/ISSUE_TEMPLATE/data-error.yml)으로 받는다.
  *  바닥글과 판정 기준·소개의 '알려주세요' 가 모두 여기를 가리킨다. */

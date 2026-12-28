@@ -1,7 +1,7 @@
 import Link from "@/lib/link";
 
 import { issueDate, listIssues } from "@/lib/issue";
-import { pageOg } from "@/lib/site";
+import { INDEX_ROBOTS, pageOg } from "@/lib/site";
 
 import { LetterForm } from "./LetterForm";
 
@@ -16,6 +16,7 @@ export const metadata = {
     types: { "application/rss+xml": [{ url: "/issue/rss.xml", title: `누렁소검은소 — ${TITLE}` }] },
   },
   description: DESC,
+  robots: INDEX_ROBOTS,
   ...pageOg(`누렁소검은소 — ${TITLE}`, DESC, "/issue"),
 };
 

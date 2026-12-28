@@ -6,7 +6,7 @@ import { db, lastPart } from "@/lib/db";
 import { getIssue, issueDate } from "@/lib/issue";
 import type { Block, Inline } from "@/lib/issue-md";
 import { peopleIn } from "@/lib/issue-people";
-import { ldJson, pageOg, SITE } from "@/lib/site";
+import { INDEX_ROBOTS, ldJson, pageOg, SITE } from "@/lib/site";
 
 import { LetterForm } from "../LetterForm";
 import { Markdown } from "../Markdown";
@@ -26,8 +26,8 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
     title: i.title,
     description: i.summary,
     alternates: { canonical: url },
-    // 미리보기 전용(draft) 호는 검색에 싣지 않는다. 실제 사이트에는 아예 안 뜬다.
-    ...(i.draft && { robots: { index: false, follow: false } }),
+    // 발행된 호는 색인 유지, 미리보기 전용(draft) 호는 검색에 싣지 않는다.
+    robots: i.draft ? { index: false, follow: false } : INDEX_ROBOTS,
     ...pageOg(`누렁소검은소 주간 이슈 — ${i.title}`, i.summary, url,
       { type: "article", publishedTime: i.date }),
   };

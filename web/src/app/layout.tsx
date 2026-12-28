@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Script from "next/script";
 import { PostHogInit } from "./posthog-init";
-import { kstYear, ldJson, REPO, REPORT_URL, SITE } from "@/lib/site";
+import { kstYear, ldJson, NOINDEX_ROBOTS, REPO, REPORT_URL, SITE } from "@/lib/site";
 import "./globals.css";
 
 /** 헤더에는 찾아보는 길만 둔다.
@@ -111,12 +111,8 @@ export const metadata: Metadata = {
       ? { "naver-site-verification": process.env.NAVER_SITE_VERIFICATION }
       : {},
   },
-  robots: {
-    index: true,
-    follow: true,
-    // 검색결과에 본문 미리보기를 길게 허용한다. 이 사이트의 값어치는 본문 수치에 있다.
-    googleBot: { index: true, follow: true, "max-snippet": -1, "max-image-preview": "large" },
-  },
+  // 기본은 색인 제외다. 홈·주간 이슈·의원 쪽만 각자 INDEX_ROBOTS 로 덮는다(lib/site.ts).
+  robots: NOINDEX_ROBOTS,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
