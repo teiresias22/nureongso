@@ -2,10 +2,14 @@ import Image from "next/image";
 import Link from "@/lib/link";
 import { photo } from "@/lib/photo";
 import { issueDate, latestIssue } from "@/lib/issue";
+import { INDEX_ROBOTS } from "@/lib/site";
 import {
   attendRate, officeBadge, CARD_COLS, CARD_REC_COLS, CARD_STAT_COLS, db, eok, hasBills, hasPledges, lastPart, OFFICES, partyColor, pct, shortDistrict, termText,
   type CardRecord, type CardStats, type Member, type OfficeTerm,
 } from "@/lib/db";
+
+// 홈은 색인 유지 대상이다(루트 layout 기본값 noindex 를 덮는다, lib/site.ts).
+export const metadata = { robots: INDEX_ROBOTS };
 
 type SP = { q?: string; party?: string; sort?: string; elect?: string; office?: string; page?: string };
 

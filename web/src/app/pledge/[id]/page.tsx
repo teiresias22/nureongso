@@ -3,8 +3,8 @@ import { cache } from "react";
 import Link from "@/lib/link";
 import { notFound } from "next/navigation";
 import { dbLive as db, eok, electionYear, KIND_LABEL, noteText, STATUS_BG } from "@/lib/db";
-import { pageOg, REPORT_URL } from "@/lib/site";
-import { HEAD_TERM_START, kstDate, pledgeHasDetail, REASON_LABEL, reviewCount, reviewText, timeline, versionDiff, type Facts, type LogRow } from "@/lib/timeline";
+import { NOINDEX_ROBOTS, pageOg, REPORT_URL } from "@/lib/site";
+import { HEAD_TERM_START, kstDate, REASON_LABEL, reviewCount, reviewText, timeline, versionDiff, type Facts, type LogRow } from "@/lib/timeline";
 
 /** ISR 이 아니라 CDN 7일 캐시로 내준다(법안 페이지와 같은 이유). */
 
@@ -50,16 +50,10 @@ const getLog = cache(async (pid: number) =>
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const pid = parseId((await params).id);
   if (pid == null) return { title: "찾을 수 없는 공약" };
-  const [{ data }, logRes] = await Promise.all([getPledge(pid), getLog(pid)]);
+  const { data } = await getPledge(pid);
   if (!data) return { title: "찾을 수 없는 공약" };
   const p = data as unknown as Pledge;
   const st = p.pledge_status;
-  // 상세가 없는 공약은 검색에서 뺀다(링크도 의원 페이지에서 안 단다). 화면은 그대로.
-  const detail = pledgeHasDetail({
-    status: st?.status, note: st?.note, evidenceCount: p.pledge_evidence?.length ?? 0,
-    // 이력을 못 읽으면 바뀐 것으로 친다 — 한 번의 오류로 7일(CDN) 동안 검색에서 빠지지 않게.
-    changed: logRes.error ? true : ((logRes.data ?? []) as { prev_status: string | null }[]).some((r) => r.prev_status),
-  });
   // 설명에는 실제 값만 — 판정과 그 근거 문장.
   const description = [
     p.member && `${p.member.name}(${p.member.office ?? "국회의원"}) ${electionYear(p.election_id)}년 공약`,
@@ -69,7 +63,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     title: p.title,
     description,
     alternates: { canonical: `/pledge/${pid}` },
-    ...(detail ? {} : { robots: { index: false, follow: true } }),
+    // 공약 쪽은 전부 색인 제외다(2026-12-28 색인 범위 축소, lib/site.ts). 화면은 그대로.
+    robots: NOINDEX_ROBOTS,
     ...pageOg(p.title, description, `/pledge/${pid}`, { type: "article" }),
   };
 }

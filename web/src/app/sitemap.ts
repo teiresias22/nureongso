@@ -1,6 +1,5 @@
 import type { MetadataRoute } from "next";
-import { db, myPath, regionsOf, type Area } from "@/lib/db";
-import { billListed } from "@/lib/bill-index";
+import { db } from "@/lib/db";
 import { listIssues } from "@/lib/issue";
 import { SITE } from "@/lib/site";
 
@@ -40,48 +39,19 @@ async function all<T extends Record<string, unknown>>(
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
-  const [members, bills, areas, voted, evidence] = await Promise.all([
-    all<{ code: string; updated_at: string | null }>(
-      "member", "code, updated_at", "code", ["is_incumbent", true],
-    ),
-    // 법안은 '제안이유 및 주요내용' 원문이 붙은 고유 문서다. 사이트에서 가장 많은 내용이면서
-    // 의원 페이지의 50건씩 페이지네이션 뒤에 숨어 있어 크롤러가 끝까지 따라오기 어렵다.
-    all<{ bill_id: string; proc_dt: string | null; proposed_at: string | null; proc_result: string | null }>(
-      "bill", "bill_id, proc_dt, proposed_at, proc_result", "bill_id",
-    ),
-    // 지역 허브(/my?sd=&wiw=). '송파구 국회의원' 같은 검색을 받는 곳이다.
-    all<Area>("member_area", "member_code, office, sd_name, wiw_name", "member_code"),
-    // 본회의 표결이 있는 법안과 공약 근거 법안. 둘 다 사이트맵에 남긴다.
-    all<{ bill_id: string }>("plenary_bill", "bill_id", "bill_id"),
-    all<{ id: number; ref_id: string }>("pledge_evidence", "id, ref_id", "id", ["kind", "bill"]),
-  ]);
-  const hubs = Object.entries(regionsOf(areas)).flatMap(([sd, wiws]) => [
-    myPath(sd),
-    ...wiws.map((w) => myPath(sd, w)),
-  ]);
-
-  // 법안 2.2만 쪽을 다 내면 크롤러가 거의 한 번씩만 열어 CDN 이 안 맞고, 한 바퀴가 Vercel 무료 CPU 의
-  // 1/7 이었다(2026-10). 결과가 났거나·표결했거나·공약 근거거나·최근 180일 법안만 낸다(약 5.9천).
-  // 빠진 법안도 의원 페이지 링크로 닿는다.
-  // 빠진 법안은 법안 쪽에서도 noindex 다 — 같은 규칙(lib/bill-index.ts)을 쓴다.
-  const votedSet = new Set(voted.map((v) => v.bill_id));
-  const evidenceSet = new Set(evidence.map((e) => e.ref_id));
-  const listed = bills.filter((b) =>
-    billListed(b, { voted: votedSet.has(b.bill_id), evidence: evidenceSet.has(b.bill_id) }, now));
+  // 색인 범위(2026-12-28 결정, lib/site.ts): 홈·주간 이슈·의원 쪽만 낸다.
+  // 법안·공약·지역 허브·통계 등은 noindex 라 사이트맵에도 싣지 않는다 —
+  // 사이트맵에 있는데 noindex 인 주소가 있으면 크롤링 예산만 쓴다.
+  const members = await all<{ code: string; updated_at: string | null }>(
+    "member", "code, updated_at", "code", ["is_incumbent", true],
+  );
 
   // 주간 이슈는 원본이 여기 있는 고유 콘텐츠다. 사이트맵에 없으면 내부 링크로만 발견돼
   // 색인이 늦어진다. 발행된 호만 나온다. 못 읽으면 이번 사이트맵에서만 뺀다.
   const issues = await listIssues({ daily: true }).catch(() => []);
 
   return [
-    // 데이터가 매일 바뀌는 쪽만 lastModified 를 오늘로 둔다. 소개·판정 기준·개인정보처리방침은
-    // 내용이 바뀔 때만 바뀌므로 날짜를 적지 않는다 — 매일 오늘로 적으면 구글이 lastmod 를 안 믿는다.
-    ...["", "/my", "/stats", "/compare", "/network"].map((p) => ({
-      url: `${SITE}${p}`,
-      lastModified: now,
-      priority: p === "" ? 1 : 0.5,
-    })),
-    ...["/rules", "/about", "/privacy"].map((p) => ({ url: `${SITE}${p}`, priority: 0.5 })),
+    { url: SITE, lastModified: now, priority: 1 },
     {
       url: `${SITE}/issue`,
       ...(issues[0] && { lastModified: new Date(issues[0].date) }),
@@ -92,18 +62,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(i.date),
       priority: 0.7,
     })),
-    // Next 는 url 을 <loc> 에 이스케이프 없이 넣는다(resolve-route-data.js). 날 '&' 하나면
-    // 사이트맵 XML 전체가 깨져 2만 주소가 통째로 읽히지 않는다.
-    ...hubs.map((p) => ({ url: `${SITE}${p}`.replaceAll("&", "&amp;"), priority: 0.6 })),
     ...members.map((m) => ({
       url: `${SITE}/m/${m.code}`,
       lastModified: m.updated_at ? new Date(m.updated_at) : now,
       priority: 0.8,
-    })),
-    ...listed.map((b) => ({
-      url: `${SITE}/bill/${b.bill_id}`,
-      lastModified: new Date(b.proc_dt || b.proposed_at || now),
-      priority: 0.3,
     })),
   ];
 }
