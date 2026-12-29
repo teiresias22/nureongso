@@ -36,7 +36,11 @@ jobs:
       # 선관위 수집도 그만큼 밀렸다. 먼저 닿는지 보고, 안 닿으면 몇 분 안에 끝낸다.
       - name: 국회 API 연결 확인
         id: probe
+        env:
+          STEP: ${{ inputs.step || 'all' }}
         run: |
+          # refresh 는 DB 집계만 다시 계산해서 국회 API 가 필요 없다.
+          if [ "$STEP" = refresh ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           h=https://open.assembly.go.kr/
           for i in 1 2 3; do
             if curl -sS -o /dev/null --connect-timeout 15 -m 30 "$h"; then
