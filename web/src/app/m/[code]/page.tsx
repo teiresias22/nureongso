@@ -10,6 +10,7 @@ import {
   type BidNotice, type Cosponsor, type Ordinance, type PartyLine, type PledgeOverlap, type Rival, type RivalPledge, type Research, type Sidejob, type Study, type Trip,
 } from "@/lib/db";
 import { INDEX_ROBOTS, kstYear, ldJson, pageOg, SITE } from "@/lib/site";
+import { headTitle, summarize } from "@/lib/summary";
 import { changeMarks, daysAgo, pledgeHasDetail, reviewCount } from "@/lib/timeline";
 import { CompareButton, ShareButton } from "./actions";
 import { Columns, StackBar, Strip, type Part } from "./charts";
@@ -576,6 +577,56 @@ export default async function MemberPage({
     return qs ? `?${qs}#bid` : "#bid";
   };
 
+  // 맨 위 '공개 기록 요약'. 현직만 — 역대 인물은 지금 직위로 문장을 쓰면 틀린다.
+  // 공약은 이번 당선의 것일 때만 싣는다(재보궐로 옮긴 사람은 앞 직위의 공약이 최근 것이다).
+  const latestAsset = assets.find((a) => a.kind !== "퇴직");
+  const assetPeer = latestAsset?.peer ? statOf.get(latestAsset.peer) : undefined;
+  const lost = runs.find((c) => !c.elected && c.office === m.office && c.election_id < (term?.last_election ?? "")
+    && shortDistrict(c.district) === shortDistrict(ownRace?.district)
+    && (m.office !== "구시군의장" || c.sd_name === ownRace?.sd_name));
+  const termPledges = (pledges ?? []).filter((p) => p.election_id === term?.last_election);
+  const summary = stats?.is_incumbent ? summarize({
+    name: m.name,
+    office: m.office ?? "국회의원",
+    district: isMP ? shortDistrict(m.district) : lastPart(m.district),
+    sido: m.office === "구시군의장" ? shortDistrict(ownRace?.sd_name) : undefined,
+    proportional: !isDistrictMP && isMP,
+    mpCount: m.term_count,
+    term,
+    others: ((terms ?? []) as OfficeTerm[])
+      .filter((t) => t.office !== m.office && t.office !== "국회의원" && t.last_district)
+      .map((t) => {
+        const won = runs.find((c) => c.elected && c.office === t.office && c.election_id === t.last_election);
+        const title = headTitle(t.office, lastPart(t.last_district));
+        return { title: t.office === "구시군의장" && won ? `${shortDistrict(won.sd_name)} ${title}` : title, wins: t.wins };
+      }),
+    lost: lost && { election_id: lost.election_id, vote_rate: lost.vote_rate },
+    pledges: termPledges.length ? {
+      election_id: term!.last_election!,
+      bulletinOnly: termPledges.every((p) => p.source !== "공약서"),
+      items: termPledges.map((p) => {
+        const st = p.pledge_status as unknown as { status: string; decided_by: string } | null;
+        return { id: p.id as number, title: p.title as string, status: st?.status ?? null, auto: st?.decided_by === "auto" };
+      }),
+      changes: (changedRows ?? []) as Parameters<typeof changeMarks>[0],
+    } : undefined,
+    bills: isMP ? { rep: s.rep_count, passed: s.rep_passed, pending: s.rep_pending } : undefined,
+    attendance: isMP && att?.age === 22 && att.as_of ? {
+      age: att.age, present: att.present, days: att.days, as_of: att.as_of,
+      peers: (attPeers ?? []) as Pick<Attendance, "present" | "days">[],
+    } : undefined,
+    asset: latestAsset && {
+      notice_date: latestAsset.notice_date,
+      net: eok(latestAsset.total_now_k),
+      first: !isMP && latestAsset.kind === "최초" && latestAsset.notice_date >= HEAD_TERM_START,
+      peer: assetPeer && {
+        label: latestAsset.peer!.startsWith("관보:") ? `같은 공개분의 ${peerLabel(latestAsset.peer)}` : "같은 공보에 실린 의원",
+        n: assetPeer.n,
+        median: eok(assetPeer.median_k),
+      },
+    },
+  }) : null;
+
   const pic = photo(m.code, m.photo_url);
 
   // 구글이 이 페이지를 '인물' 로 인식해야 이름 검색에 걸린다. 라이브러리 없이 객체 하나.
@@ -679,6 +730,19 @@ export default async function MemberPage({
           )}
         </div>
       </header>
+
+      {summary && (
+        <section aria-labelledby="summary" className="space-y-2 rounded-lg border border-line bg-card p-4 text-sm leading-relaxed">
+          <h2 id="summary" className="text-base font-semibold">{summary.heading}</h2>
+          {summary.paragraphs.map((t) => <p key={t}>{t}</p>)}
+          {summary.unknown && (
+            <p className="text-xs text-muted">
+              판단불가는 공개 기록만으로 확인할 수 없다는 뜻이며, 미이행이 아닙니다.{" "}
+              <Link href="/rules" className="underline underline-offset-2 hover:text-foreground">판정 기준</Link>
+            </p>
+          )}
+        </section>
+      )}
 
       {/* 단체장에게 붙은 발의·표결은 지금 직위의 일이 아니라 국회의원 시절 기록이다.
           안 적으면 '부산시장 전재수 · 본회의 표결 참여 46%' 가 시장 일로 읽힌다.
