@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // generateMetadata 가 DB 를 기다리는 쪽(/m·/bill·/pledge)은 Next 가 title·canonical·robots 를 <body> 로
+  // 흘려보낸다. 구글은 <body> 의 canonical 을 무시할 수 있고, 그 HTML 이 CDN 에 3~7일 남아 네이버·Bing 도 받는다.
+  // 모든 요청에서 메타데이터를 기다려 <head> 에 넣는다(2026-12-30 실측).
+  htmlLimitedBots: /.*/,
   images: {
     // 국회 사진 서버는 1MB PNG 원본을 준다. 그걸 40px 칸에 그리고 있었다.
     // 목록 한 장에 300MB 가 넘어가서 next/image 로 줄여 받는다.
